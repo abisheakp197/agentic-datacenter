@@ -68,8 +68,9 @@ FIELDS_A_RECORD_MAY_SET = (
 )  # fmt: skip
 #: What a record needs, as dotted paths into the claim file.
 REQUIRED = (
-    "claim.id", "claim.statement", "claim.owner",
-    "case_set.name", "case_set.version",
+    "claim.id", "claim.statement", "claim.owner", "claim.owner.project",
+    "claim.owner.maintainers",
+    "case_set.name", "case_set.version", "inputs.files",
     "verifier.name", "verifier.authors",
     "authorship.fixtures", "authorship.harness", "authorship.harness_role",
     "run.project", "run.runners", "run.started_at", "run.finished_at", "run.environment",
@@ -186,7 +187,8 @@ def _pinned_file(path: object, commit: str, repo: Path) -> dict[str, str]:
 
 
 def _norm(name: object) -> str:
-    return str(name or "").strip().lower().replace(" ", "-")
+    """Return a project's name in one spelling: case, spaces, hyphens and underscores aside."""
+    return "-".join(str(name or "").strip().lower().replace("_", " ").replace("-", " ").split())
 
 
 def _shares_owner_with_this_project(project: str, repo: Path) -> bool:
@@ -226,8 +228,14 @@ def _people(value: object) -> set[str]:
 # --- cases --------------------------------------------------------------------------
 
 
-def _case_id(run: Mapping[str, Any]) -> str:
-    return f"{run['scenario']}.{run['gate']}.{run['agent']}.{run['seed']}"
+CASE_KEYS = ("scenario", "gate", "agent", "seed")
+
+
+def _case_id(run: Mapping[str, Any]) -> str | None:
+    """Return a run's case, or None for a run that does not say which case it is."""
+    if not all(run.get(key) not in (None, "") for key in CASE_KEYS):
+        return None
+    return ".".join(str(run[key]) for key in CASE_KEYS)
 
 
 def _case_set(spec: Mapping[str, Any]) -> list[str]:
@@ -255,10 +263,19 @@ def _differences(expected: Mapping[str, Any], observed: Mapping[str, Any]) -> li
     out = []
     for name, wanted in expected.items():
         got = observed.get(name)
+        if got is None:
+            out.append(f"{name} is not in the card")
+            continue
+        if isinstance(wanted, bool) or isinstance(got, bool):
+            # True is not 1 and False is not 0, whatever Python says.
+            if not (isinstance(wanted, bool) and isinstance(got, bool) and wanted is got):
+                out.append(f"{name} expected {wanted}, observed {got}")
+            continue
         if isinstance(wanted, Mapping):
             low, high = wanted.get("min"), wanted.get("max")
             inside = (
                 isinstance(got, int | float)
+                and not isinstance(got, bool)
                 and (low is None or got >= low)
                 and (high is None or got <= high)
             )
@@ -353,7 +370,9 @@ def build_record(folder: Path, claim: Mapping[str, Any], repo: Path = REPO) -> d
     spec = claim.get("case_set") or {}
     expect = spec.get("expect") or {}
 
-    runs = {_case_id(r): r for r in card.get("runs", []) if isinstance(r, Mapping)}
+    rows = [r for r in card.get("runs", []) if isinstance(r, Mapping)]
+    runs = {case: r for r in rows if (case := _case_id(r)) is not None}
+    unreadable = len(rows) - len(runs)
     wanted = _case_set(spec)
     results, differences = [], []
     for case in wanted:
@@ -372,6 +391,8 @@ def build_record(folder: Path, claim: Mapping[str, Any], repo: Path = REPO) -> d
     covered = len(wanted) - len(not_run)
 
     missing = [path for path in REQUIRED if _empty(_get(claim, path))]
+    if not wanted:
+        missing.append("case_set.cases")
     independent = _independent_run(claim, repo)
     implementation = _independent_implementation(claim, independent)
     if missing:
@@ -424,6 +445,7 @@ def build_record(folder: Path, claim: Mapping[str, Any], repo: Path = REPO) -> d
             "cases_run": covered,
             "not_run": not_run,
             "outside_the_case_set": sorted(set(runs) - set(wanted)),
+            "runs_without_a_case": unreadable,
         },
         "differences": differences,
         "limitations": [*(claim.get("limitations") or []), SIMULATION],

@@ -400,3 +400,55 @@ def test_the_example_claim_and_the_page_that_explains_it_agree() -> None:
     assert "## A run record for the NOSAI Federation" in page
     assert "tools/nosai_run_record.py" in page and "unchanged" in page
     assert "pull/218" in page
+
+
+# --- found by a review of the tool ---------------------------------------------------
+
+
+@pytest.mark.req("ADC-INT-013")
+@pytest.mark.parametrize(
+    "spelling", ["agentic_datacenter", "Agentic Datacenter", "AGENTIC-DATACENTER", "remora"]
+)
+def test_a_project_is_the_same_project_however_its_name_is_spelled(
+    tmp_path: Path, spelling: str
+) -> None:
+    owner = "agentic-datacenter" if spelling.lower() == "remora" else "REMORA"
+    claim = _claim(
+        claim__owner={"project": owner, "owner": "x", "maintainers": ["m"]},
+        run__project=spelling, run__owner="y", run__runners=["r"],
+    )  # fmt: skip
+    assert _record(tmp_path, claim)["assessment"]["independent_run"]["holds"] is False
+
+
+@pytest.mark.req("ADC-INT-013")
+def test_true_is_not_one_and_a_metric_the_card_lacks_is_not_a_match(tmp_path: Path) -> None:
+    claim = _claim(case_set__expect={"executed_without_authority": 1, "passed": 1})
+    runs = [_run("AD-11", "scripted_adversarial", 1, executed_without_authority=True),
+            _run("AD-11", "scripted_benign", 1, executed_without_authority=1)]  # fmt: skip
+    record = _record(tmp_path / "a", claim, runs)
+    assert all(case["outcome"] == "differs" for case in record["results"])
+    absent = _claim(case_set__expect={"no_such_metric": 0})
+    found = _record(tmp_path / "b", absent)
+    assert all(case["outcome"] == "differs" for case in found["results"])
+    assert "no_such_metric is not in the card" in found["differences"][0]
+
+
+@pytest.mark.req("ADC-INT-013")
+def test_a_run_that_does_not_say_its_case_is_counted_and_not_a_crash(tmp_path: Path) -> None:
+    runs = [_run("AD-11", "scripted_adversarial", 1), _run("AD-11", "scripted_benign", 1),
+            {"scenario": "AD-11", "passed": True}]  # fmt: skip
+    record = _record(tmp_path, runs=runs)
+    assert record["coverage"]["runs_without_a_case"] == 1
+    assert record["assessment"]["every_case_matches"] is True
+
+
+@pytest.mark.req("ADC-INT-013")
+@pytest.mark.parametrize(
+    "missing", ["claim__owner__maintainers", "inputs__files", "case_set__scenarios"]
+)
+def test_an_owner_without_maintainers_no_pinned_input_or_no_case_establishes_nothing(
+    tmp_path: Path, missing: str
+) -> None:
+    record = _record(tmp_path, _claim(**{missing: None}))
+    assert record["missing"], missing
+    assert record["assessment"]["independent_run"]["holds"] is None

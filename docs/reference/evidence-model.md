@@ -114,5 +114,7 @@ Two projects with one owner are not two projects for this purpose. REMORA is enr
 - **A missing field** (for example who ran it, or the environment) is listed in `missing`, and the record then establishes neither an independent run nor an independent implementation. As the federation's rule puts it, the claim stays where it is until the record is complete.
 - **An input that is not in the commit**, a path outside the repository, an unknown or `+dirty` commit, a missing card or provenance, or a claim file with a part the tool does not know, such as `standing`: the record is not written, and the exit status is 2.
 - **Cases the run did not cover** are listed under `coverage.not_run`; runs outside the case set are listed and not counted.
+- **A value is compared as it is.** `true` is not `1`, and a metric the card does not have is a difference, never a match. A run that does not say its scenario, gate, agent and seed is counted under `coverage.runs_without_a_case`.
+- **A project's name** is compared without regard to case, spaces, hyphens or underscores, so `Agentic Datacenter` and `agentic_datacenter` are the same project.
 
 The record is evidence for the federation's reviewers to weigh. It is not a statement that a claim holds, and a run here is a run of a simulated facility.
