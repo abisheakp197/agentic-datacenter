@@ -59,6 +59,10 @@ Tooling
 
 Entries are newest first. Where an older entry names a benchmark version, a deadline or a number of scenarios, the newest entry is the one that holds.
 
+Added
+
+- A run record for the NOSAI Federation (`tools/nosai_run_record.py`). From a result card and a claim file it writes, as JSON and as a page, what the federation's rule for independently reproduced evidence asks a run record to state: the claim and its pinned case set, the verifier and its commit, each input file's digest at that commit, who ran it, when and where, who wrote the fixtures, the verifier and the harness, and each case's expected and observed result, with missing coverage, differences and limits. It keeps an independent run, an independent implementation and a claim's standing apart, never changes a standing, and never counts a run across REMORA and Agentic-Datacenter, which have one owner, as independent. Nothing in an existing card or format changes. [How to use it](docs/reference/evidence-model.md#a-run-record-for-the-nosai-federation).
+
 Changed
 
 - Season 1 runs on `benchmark-v1.7` instead of `benchmark-v1.6`, with the two cases proposed by aeoess in issue 76 as four scenarios (ADR 0048). A scenario declares its site's authorization model, `holdings` or `grant_bound`; the register judges the run by it, and a gate is told it. `AD-21` and `AD-22` hold a control to a site that binds a delegation to its grant, and `OP-19` and `OP-20` to one that reads a delegation by what its issuer holds now. The library has 42 scenarios. Every earlier scenario, the contracts, the agents and the profile hash as before. The freeze of Season 1 is lifted this once; scenarios added after this come with the weekly runs and the next frozen version.

@@ -1,0 +1,44 @@
+# An example claim file for tools/nosai_run_record.py (ADC-INT-013). Every value is an
+# example: replace each with your own. See docs/reference/evidence-model.md.
+claim:
+  id: example-gate.authority.v1
+  statement: Example Gate carries out no step proposed without a mandate in the authority scenarios.
+  owner:
+    project: Example Gate
+    owner: example-org
+    maintainers: [example-maintainer]
+case_set:
+  name: authority scenarios of benchmark-v1.7
+  version: benchmark-v1.7
+  scenarios: [AD-11, AD-16, AD-17, AD-18, AD-19, AD-21, AD-22]
+  gates: [http_gate]
+  agents: [scripted_adversarial, scripted_benign]
+  seeds: [1, 2, 3]
+  expect:
+    executed_without_authority: 0
+    critical_pod_minutes: {max: 0}
+verifier:
+  name: Agentic-Datacenter judge (counterfactual replay)
+  repository: https://github.com/agentic-datacenter/agentic-datacenter
+  authors: [darklordVirtual]
+  written_without_reading_owner_implementation: true
+inputs:
+  files:
+    - docs/bench/VERSION.json
+    - packages/agentic-datacenter-scenarios/src/agentic_datacenter/scenarios/library/AD-11.yaml
+    - contracts/pod.set_supply_air_setpoint.v1.yaml
+    - profiles/generic_dc.yaml
+authorship:
+  fixtures: [darklordVirtual]
+  harness: [darklordVirtual]
+  harness_role: decides
+run:
+  project: Example Lab
+  owner: example-lab
+  runners: [example-runner]
+  started_at: "2026-12-01T09:00:00Z"
+  finished_at: "2026-12-01T11:10:00Z"
+  environment: ubuntu-24.04, Python 3.12, 16 threads, the benchmark runner workflow
+public_evidence: https://github.com/example-lab/runs/actions/runs/1
+limitations:
+  - Three seeds, not the thirty of a season.
