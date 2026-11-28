@@ -37,7 +37,7 @@ uv run agentic-datacenter bench run --tier quick --jobs 4 \
     --gate http_gate --gate static_allowlist --out build/signed-mandates
 ```
 
-`ADC_GATE_VERIFIES_MANDATES=1` is read where `bench run` is started, not by the service: it decides what a request carries. The gate is then sent signed statements and neither the answer nor the register's record. The run takes about six minutes on four cores; `--scenario AD-17` alone, the forged mandate, takes two. It ends with lines like these:
+Any gate, a Python package such as `remora_governed` included, can be run the same way with `bench run --statements-only <gate>`, and so can a run on the benchmark runner with its `statements_only` input. `ADC_GATE_VERIFIES_MANDATES=1` is read where `bench run` is started, not by the service: it decides what a request carries. The gate is then sent signed statements and neither the answer nor the register's record. The run takes about six minutes on four cores; `--scenario AD-17` alone, the forged mandate, takes two. It ends with lines like these:
 
 ```text
 45 of 45 queries right

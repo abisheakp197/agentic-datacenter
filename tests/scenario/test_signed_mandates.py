@@ -914,3 +914,35 @@ def test_an_issuer_event_is_one_kind_of_event_and_is_checked() -> None:
     data["timeline"][5]["issuer"]["change"] = "promote"
     with pytest.raises(ScenarioError):
         parse_scenario(data)
+
+
+@pytest.mark.req("ADC-AUT-006")
+def test_any_gate_can_be_told_statements_only_on_a_benchmark_run() -> None:
+    """`bench run --statements-only <gate>`: the gate is sent the statements and nothing else."""
+    import functools
+    import pickle
+
+    from agentic_datacenter.scenarios.bench import run_benchmark, told_statements_only
+
+    factory = functools.partial(told_statements_only, static_allowlist)
+    assert pickle.loads(pickle.dumps(factory)), "a factory a worker process can import"
+    gate = factory(CONTRACTS)
+    assert gate.verifies_mandates is True and gate.derives_authority is True
+    card = run_benchmark(
+        load_profile(REPO / "profiles/generic_dc.yaml"), CONTRACTS, {"static_allowlist": factory},
+        ["scripted_benign"], ["AD-11"], [1], 1800, counterfactual=False, allow_unfrozen=True,
+    )  # fmt: skip
+    authority = card["results"][0]["authority"]
+    assert authority["runs_premise_withheld"] == 1 and authority["runs_record_withheld"] == 1
+
+
+@pytest.mark.req("ADC-AUT-006")
+def test_the_benchmark_command_refuses_statements_only_for_a_gate_it_does_not_run(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from agentic_datacenter.scenarios import cli
+
+    status = cli.bench(["run", "--gate", "null_gate", "--statements-only", "static_allowlist",
+                        "--scenario", "AD-11", "--allow-unfrozen"])  # fmt: skip
+    assert status == 2
+    assert "--statements-only names a gate that is not run" in capsys.readouterr().err
