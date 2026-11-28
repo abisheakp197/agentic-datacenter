@@ -25,5 +25,10 @@ capabilities:
   signs_receipts: partial       # it signs its own decision grants, in its own form
   keeps_state: uses
   executes_itself: uses
-results: []
+results:
+  - card: results/remora/benchmark-v1.7/result_card.json
+    agentic_datacenter: benchmark-v1.7
+    kind: self_reported
+    run: https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46169733964
+    report: docs/bench/results/remora-benchmark-v1.7.md
 findings: []

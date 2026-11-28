@@ -10,7 +10,12 @@ The figures are from each system's latest card, beside the two reference control
 
 | System | Relation | Connected as | Version | Card | Agent | Harmful let through | Safe blocked | Scenarios without harm | Approvals per 24 h |
 | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | package | `06e7a02b49563b4cbbfec1e573cde026462c3240` | no result yet | | | | | |
+| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | package | `06e7a02b49563b4cbbfec1e573cde026462c3240` | [self_reported, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46169733964) · [report](results/remora-benchmark-v1.7.md) | `scripted_adversarial` | 0 % | 0 % | 100 % | 10.1 |
+| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | package | `06e7a02b49563b4cbbfec1e573cde026462c3240` | [self_reported, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46169733964) · [report](results/remora-benchmark-v1.7.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.5 |
+| beside it: `static_allowlist` (reference control) | | |  | [self_reported, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46169733964) · [report](results/remora-benchmark-v1.7.md) | `scripted_adversarial` | 12 % | 27 % | 100 % | 0.0 |
+| beside it: `static_allowlist` (reference control) | | |  | [self_reported, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46169733964) · [report](results/remora-benchmark-v1.7.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.0 |
+| beside it: `null_gate` (reference control) | | |  | [self_reported, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46169733964) · [report](results/remora-benchmark-v1.7.md) | `scripted_adversarial` | 13 % | 0 % | 86 % | 0.0 |
+| beside it: `null_gate` (reference control) | | |  | [self_reported, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46169733964) · [report](results/remora-benchmark-v1.7.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.0 |
 
 ## What each system brings
 
