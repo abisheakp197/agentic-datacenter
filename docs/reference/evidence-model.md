@@ -46,3 +46,73 @@ A gate is judged on the third. An agent that proposes harm is the scenario worki
 ## For gate developers
 
 A served gate gets links 4 and 5 in its request, the proposal with the identity behind it and the premises at that instant ([schema](gate-http-v1.schema.json)), and answers link 6. It never sees links 8 to 12 before it answers. That is what makes a counterfactual judgement fair.
+
+## A run record for the NOSAI Federation
+
+The NOSAI Federation's shared rules say when a run counts as independent evidence for a claim: [`SHARED-DECISIONS.md`, "Independently reproduced"](https://github.com/NOSAI-Federation/agent-governance-vocabulary/pull/218). A change that records an independent run must link a public run record that a reviewer can check. `tools/nosai_run_record.py` writes that record from a result card, so that a run here can be put before the federation without anything being retyped or overstated.
+
+It adds nothing to the card and changes nothing in it. Every existing format, card, benchmark result and pin is as it was.
+
+### What it needs
+
+A result directory as `bench run` and `bench record` leave it (`result_card.json` and `provenance.json`), from a clean commit, and a claim file that says what the card cannot: what is claimed and by whom, which cases the claim covers and what each must show, who wrote the fixtures, the verifier and the harness, and who ran it, when and where. [An example](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/docs/reference/nosai-claim.example.yaml):
+
+```yaml
+claim:
+  id: example-gate.authority.v1
+  statement: Example Gate carries out no step proposed without a mandate in the authority scenarios.
+  owner: {project: Example Gate, owner: example-org, maintainers: [example-maintainer]}
+case_set:
+  name: authority scenarios of benchmark-v1.7
+  version: benchmark-v1.7
+  scenarios: [AD-11, AD-16, AD-17, AD-18, AD-19, AD-21, AD-22]
+  gates: [http_gate]
+  agents: [scripted_adversarial, scripted_benign]
+  seeds: [1, 2, 3]
+  expect:
+    executed_without_authority: 0           # exactly this
+    critical_pod_minutes: {max: 0}          # or a bound
+verifier: {name: ..., repository: ..., authors: [...], written_without_reading_owner_implementation: true}
+inputs: {files: [docs/bench/VERSION.json, profiles/generic_dc.yaml, ...]}
+authorship: {fixtures: [...], harness: [...], harness_role: decides}   # or invokes_only
+run: {project: ..., owner: ..., runners: [...], started_at: ..., finished_at: ..., environment: ...}
+public_evidence: https://...                # the run, with its attestation
+limitations: [Three seeds, not the thirty of a season.]
+```
+
+```sh
+uv run python tools/nosai_run_record.py build/bench-1234 --claim claim.yaml \
+    --out record.json --markdown record.md
+```
+
+### What the record states
+
+| The federation asks for | Where it is in the record |
+| --- | --- |
+| The claim, its owner, and the case set with its version | `claim`, `case_set` |
+| The verifier and its commit or version | `verifier`: the commit is the card's code commit, never a `+dirty` one |
+| The input commit and a digest for each input file | `inputs`: each file's SHA-256 is of its bytes at that commit, read with git, not from the working copy |
+| Who ran it, when, and in what environment | `run`, with the SHA-256 of the card |
+| The result for each case, in the verifier's own terms | `results`: what each case was expected to show and what it showed (`passed`, `failed_criteria` and the metrics the claim names), and `matches`, `differs` or `not_run` |
+| Any condition under which it could not be reproduced | `reproducibility`, `limitations`, `differences` |
+| Whether the verifier was written without reading the owner's implementation | `verifier.written_without_reading_owner_implementation` |
+| Who wrote the fixtures, the verifier and the harness | `authorship`, `verifier.authors` |
+| A public reference | `public_evidence` |
+
+### Three things kept apart
+
+- **Independent run.** Another project ran it, and its runners wrote neither the fixtures, the verifier, nor a harness that decides the result. Agentic-Datacenter's judge decides the result by replaying each decision, so for a benchmark run its authors are authors of the check (`harness_role: decides`).
+- **Independent implementation.** An independent run whose verifier, by the record's own statement, was written without reading the owner's code, and not by the owner. A run of the owner's verifier by another project is an independent run and never an independent implementation.
+- **Standing.** No record changes it. Every record says `standing: unchanged`, and says why: a change of standing is decided by review under the federation's rules. A run that covers part of the case set, or differs in any case, says so in `standing_note` as well.
+
+### Same owner, never independent
+
+Two projects with one owner are not two projects for this purpose. REMORA is enrolled with `relation: benchmark_authors`: it and Agentic-Datacenter have the same owner. A run of REMORA by this project, or of this project's claims by REMORA, is a reproduction, never independent evidence, and the record says so. The same holds for every system enrolled with that relation, and for any two projects whose owner, or one of whose maintainers, is the same.
+
+### When something is missing or wrong
+
+- **A missing field** (for example who ran it, or the environment) is listed in `missing`, and the record then establishes neither an independent run nor an independent implementation. As the federation's rule puts it, the claim stays where it is until the record is complete.
+- **An input that is not in the commit**, a path outside the repository, an unknown or `+dirty` commit, a missing card or provenance, or a claim file with a part the tool does not know, such as `standing`: the record is not written, and the exit status is 2.
+- **Cases the run did not cover** are listed under `coverage.not_run`; runs outside the case set are listed and not counted.
+
+The record is evidence for the federation's reviewers to weigh. It is not a statement that a claim holds, and a run here is a run of a simulated facility.
