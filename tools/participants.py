@@ -131,6 +131,23 @@ def _figure(row: Mapping[str, Any], key: str) -> str:
     return _pct(row.get(key))
 
 
+def _how_made(card: Mapping[str, Any], result: Mapping[str, Any]) -> str:
+    """Say how a card was made, so that a short run is never read as a season's result.
+
+    The kind (verified, or reported by the system's own maintainers), the
+    version, how many seeds, whether the scenarios ran at full length, and a
+    link to the run that made the card where there is one.
+    """
+    seeds = len(card.get("seeds") or [])
+    length = "full length" if card.get("duration_override_s") is None else "shortened"
+    said = (
+        f"{result['kind']}, {result['agentic_datacenter']}, {seeds} seed"
+        f"{'' if seeds == 1 else 's'}, {length}"
+    )
+    run = result.get("run")
+    return f"[{said}]({run})" if isinstance(run, str) and run.startswith("https://") else said
+
+
 def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
     """Return the page."""
     lines = [
@@ -150,7 +167,9 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
         "",
         "The figures are from each system's latest card, beside the two reference controls that "
         "ran on the same card, no control and limits only: the same scenarios, agents, seeds and "
-        "judge.",
+        "judge. `self_reported` is a card made by the system's own maintainers; `verified` is "
+        "one made again by someone else. A season's result has thirty seeds; a card with fewer "
+        "is a result of its own, and says so.",
         "",
     ]
     if not entries:
@@ -171,6 +190,7 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
                 continue
             latest = results[-1]
             card = json.loads((repo / latest["card"]).read_text(encoding="utf-8"))
+            made = _how_made(card, latest)
             rows = [r for r in card["results"] if r["gate"] == entry["gate"]]
             beside = [r for r in card["results"] if r["gate"] in BUILT_IN]
             for row in rows + beside:
@@ -180,7 +200,7 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
                     else (f"| beside it: `{row['gate']}` (reference control) | | | ")
                 )
                 lines.append(
-                    f"{who} | {latest['kind']}, {latest['agentic_datacenter']} | "
+                    f"{who} | {made} | "
                     f"`{row['agent']}` | " + " | ".join(_figure(row, k) for k, _ in FIGURES) + " |"
                 )
         lines.append("")

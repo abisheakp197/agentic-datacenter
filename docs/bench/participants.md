@@ -6,7 +6,7 @@ A system is listed here only after its maintainers enrolled it themselves, with 
 
 ## Results
 
-The figures are from each system's latest card, beside the two reference controls that ran on the same card, no control and limits only: the same scenarios, agents, seeds and judge.
+The figures are from each system's latest card, beside the two reference controls that ran on the same card, no control and limits only: the same scenarios, agents, seeds and judge. `self_reported` is a card made by the system's own maintainers; `verified` is one made again by someone else. A season's result has thirty seeds; a card with fewer is a result of its own, and says so.
 
 | System | Relation | Connected as | Version | Card | Agent | Harmful let through | Safe blocked | Scenarios without harm | Approvals per 24 h |
 | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
