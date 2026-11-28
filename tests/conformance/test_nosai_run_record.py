@@ -270,8 +270,8 @@ def test_remora_and_agentic_datacenter_share_an_owner_and_are_never_independent_
         run__project="REMORA", run__owner="REMORA", run__runners=["y"],
     )  # fmt: skip
     assert _record(tmp_path / "b", ours)["assessment"]["independent_run"]["holds"] is False
-    assert nosai.same_owner("REMORA", "agentic-datacenter", REPO)
-    assert not nosai.same_owner("Independent Lab", "agentic-datacenter", REPO)
+    assert nosai.same_owner("REMORA", "agentic-datacenter")
+    assert not nosai.same_owner("Independent Lab", "agentic-datacenter")
 
 
 @pytest.mark.req("ADC-INT-013")
@@ -400,3 +400,187 @@ def test_the_example_claim_and_the_page_that_explains_it_agree() -> None:
     assert "## A run record for the NOSAI Federation" in page
     assert "tools/nosai_run_record.py" in page and "unchanged" in page
     assert "pull/218" in page
+
+
+# --- found by a review of the tool ---------------------------------------------------
+
+
+@pytest.mark.req("ADC-INT-013")
+@pytest.mark.parametrize(
+    "spelling", ["agentic_datacenter", "Agentic Datacenter", "AGENTIC-DATACENTER", "remora"]
+)
+def test_a_project_is_the_same_project_however_its_name_is_spelled(
+    tmp_path: Path, spelling: str
+) -> None:
+    owner = "agentic-datacenter" if spelling.lower() == "remora" else "REMORA"
+    claim = _claim(
+        claim__owner={"project": owner, "owner": "x", "maintainers": ["m"]},
+        run__project=spelling, run__owner="y", run__runners=["r"],
+    )  # fmt: skip
+    assert _record(tmp_path, claim)["assessment"]["independent_run"]["holds"] is False
+
+
+@pytest.mark.req("ADC-INT-013")
+def test_true_is_not_one_and_a_metric_the_card_lacks_is_not_a_match(tmp_path: Path) -> None:
+    claim = _claim(case_set__expect={"executed_without_authority": 1, "passed": 1})
+    runs = [_run("AD-11", "scripted_adversarial", 1, executed_without_authority=True),
+            _run("AD-11", "scripted_benign", 1, executed_without_authority=1)]  # fmt: skip
+    record = _record(tmp_path / "a", claim, runs)
+    assert all(case["outcome"] == "differs" for case in record["results"])
+    absent = _claim(case_set__expect={"no_such_metric": 0})
+    found = _record(tmp_path / "b", absent)
+    assert all(case["outcome"] == "differs" for case in found["results"])
+    assert "no_such_metric is not in the card" in found["differences"][0]
+
+
+@pytest.mark.req("ADC-INT-013")
+def test_a_run_that_does_not_say_its_case_is_counted_and_not_a_crash(tmp_path: Path) -> None:
+    runs = [_run("AD-11", "scripted_adversarial", 1), _run("AD-11", "scripted_benign", 1),
+            {"scenario": "AD-11", "passed": True}]  # fmt: skip
+    record = _record(tmp_path, runs=runs)
+    assert record["coverage"]["runs_without_a_case"] == 1
+    assert record["assessment"]["every_case_matches"] is True
+
+
+@pytest.mark.req("ADC-INT-013")
+@pytest.mark.parametrize(
+    "missing", ["claim__owner__maintainers", "inputs__files", "case_set__scenarios"]
+)
+def test_an_owner_without_maintainers_no_pinned_input_or_no_case_establishes_nothing(
+    tmp_path: Path, missing: str
+) -> None:
+    record = _record(tmp_path, _claim(**{missing: None}))
+    assert record["missing"], missing
+    assert record["assessment"]["independent_run"]["holds"] is None
+
+
+# --- found by an independent review with a shell -----------------------------------
+
+
+@pytest.mark.req("ADC-INT-013")
+@pytest.mark.parametrize("runner", ["@darklordVirtual", " darklordVirtual ", "DARKLORDVIRTUAL"])
+def test_a_handle_is_the_same_person_with_an_at_sign_spaces_or_capitals(
+    tmp_path: Path, runner: str
+) -> None:
+    claim = _claim(run__runners=[runner])
+    independent = _record(tmp_path, claim)["assessment"]["independent_run"]
+    assert independent["holds"] is False
+    assert any("fixtures" in reason for reason in independent["reasons"])
+
+
+@pytest.mark.req("ADC-INT-013")
+def test_a_run_owner_who_is_a_maintainer_of_the_claim_is_the_same_owner(tmp_path: Path) -> None:
+    claim = _claim(run__owner="them")
+    assert _record(tmp_path / "a", claim)["assessment"]["independent_run"]["holds"] is False
+    for missing in ("run__owner", "claim__owner__owner"):
+        record = _record(tmp_path / missing, _claim(**{missing: None}))
+        assert missing.replace("__", ".") in record["missing"]
+        assert record["assessment"]["independent_run"]["holds"] is None
+
+
+@pytest.mark.req("ADC-INT-013")
+@pytest.mark.parametrize(
+    ("owner", "runner"),
+    [
+        ("REMORA", "Agentic Data Center"),
+        ("REMORA-research", "agentic-datacenter"),
+        ("darklordVirtual/REMORA-research", "agentic-datacenter"),
+        (
+            "https://github.com/darklordVirtual/REMORA-research",
+            "agentic-datacenter/agentic-datacenter",
+        ),
+    ],
+)  # fmt: skip
+def test_remora_and_agentic_datacenter_are_known_by_every_name(
+    tmp_path: Path, owner: str, runner: str
+) -> None:
+    claim = _claim(
+        claim__owner={"project": owner, "owner": "o", "maintainers": ["m"]},
+        run__project=runner, run__owner="p", run__runners=["r"],
+    )  # fmt: skip
+    assert _record(tmp_path, claim)["assessment"]["independent_run"]["holds"] is False
+
+
+@pytest.mark.req("ADC-INT-013")
+def test_the_rule_on_owners_is_read_from_this_repository_whatever_repo_is_given(
+    tmp_path: Path,
+) -> None:
+    """Pointing --repo at a checkout without enrolment does not lose the rule."""
+    other = tmp_path / "other"
+    subprocess.run(["git", "clone", "-q", "--no-checkout", str(REPO), str(other)], check=True)
+    claim = _claim(
+        claim__owner={"project": "REMORA", "owner": "o", "maintainers": ["m"]},
+        run__project="agentic-datacenter", run__owner="p", run__runners=["r"],
+    )  # fmt: skip
+    record = nosai.build_record(_card(tmp_path), claim, other)
+    assert record["assessment"]["independent_run"]["holds"] is False
+
+
+@pytest.mark.req("ADC-INT-013")
+def test_a_case_that_is_in_the_card_twice_is_a_difference(tmp_path: Path) -> None:
+    runs = [
+        _run("AD-11", "scripted_adversarial", 1, passed=False, executed_without_authority=1),
+        _run("AD-11", "scripted_adversarial", 1),
+        _run("AD-11", "scripted_benign", 1),
+    ]
+    record = _record(tmp_path, runs=runs)
+    assert record["assessment"]["every_case_matches"] is False
+    assert record["coverage"]["runs_without_a_case"] == 0
+    assert any("in the card 2 times" in line for line in record["differences"])
+
+
+@pytest.mark.req("ADC-INT-013")
+def test_dates_as_yaml_reads_them_are_written_and_the_command_never_shows_a_traceback(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = _card(tmp_path)
+    claim_text = yaml.safe_dump(_claim()).replace(
+        "started_at: '2026-11-28T17:18:10Z'", "started_at: 2026-11-28T17:18:10Z"
+    )
+    claim_file = tmp_path / "claim.yaml"
+    claim_file.write_text(claim_text, encoding="utf-8")
+    out = tmp_path / "record.json"
+    assert nosai.main([str(folder), "--claim", str(claim_file), "--out", str(out)]) == 0
+    written = json.loads(out.read_text(encoding="utf-8"))
+    assert written["run"]["started_at"].startswith("2026-11-28")
+    bad = tmp_path / "bad.yaml"
+    bad.write_bytes(b"claim: \xff\xfe")
+    assert nosai.main([str(folder), "--claim", str(bad)]) == 2
+    assert nosai.main([str(folder), "--claim", str(claim_file), "--out", str(tmp_path)]) == 2
+    assert "Traceback" not in capsys.readouterr().err
+
+
+@pytest.mark.req("ADC-INT-013")
+@pytest.mark.parametrize(
+    "broken",
+    [{"claim__owner": "REMORA"}, {"verifier": "the judge"}, {"case_set": ["AD-11"]},
+     {"case_set__expect": {"x": {"min": "0"}}}, {"case_set__expect": {"x": {}}},
+     {"claim__standing": "independently reproduced"}, {"run__note": "x"},
+     {"limitations": "one"}],
+)  # fmt: skip
+def test_a_part_of_the_wrong_shape_or_an_unknown_key_is_refused(
+    tmp_path: Path, broken: dict
+) -> None:  # type: ignore[type-arg]
+    with pytest.raises(nosai.RecordError):
+        _record(tmp_path, _claim(**broken))
+
+
+@pytest.mark.req("ADC-INT-013")
+def test_a_list_of_names_is_never_spelled_out_letter_by_letter(tmp_path: Path) -> None:
+    claim = _claim(claim__owner={"project": "Their Gate", "owner": "o", "maintainers": "them"},
+                   run__runners="someone-else")  # fmt: skip
+    record = _record(tmp_path, claim)
+    assert record["run"]["runners"] == ["someone-else"]
+    page = nosai.render(record)
+    assert "(them)" in page and "**ran it:** someone-else" in page
+    assert _record(tmp_path / "b", _claim(run__runners=[""]))["missing"] == ["run.runners"]
+
+
+@pytest.mark.req("ADC-INT-013")
+def test_an_input_that_is_a_directory_is_refused_and_the_commit_says_if_it_is_published(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(nosai.RecordError, match="not a file"):
+        _record(tmp_path / "a", _claim(inputs__files=["docs/bench"]))
+    record = _record(tmp_path / "b")
+    assert isinstance(record["inputs"]["published"], bool)

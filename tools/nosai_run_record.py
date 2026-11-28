@@ -37,9 +37,11 @@ The exit status is 0 when a record was written, and 2 when it could not be.
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import itertools
 import json
+import re
 import subprocess
 import sys
 from collections.abc import Mapping, Sequence
@@ -66,13 +68,28 @@ FIELDS_A_RECORD_MAY_SET = (
     "claim", "case_set", "verifier", "inputs", "authorship", "run", "public_evidence",
     "limitations", "reproducibility",
 )  # fmt: skip
+#: The keys each part of a claim file may have. Anything else, ``standing`` included, is refused.
+PART_KEYS = {
+    "claim": {"id", "statement", "owner"},
+    "claim.owner": {"project", "owner", "maintainers"},
+    "case_set": {"name", "version", "scenarios", "gates", "agents", "seeds", "cases", "expect"},
+    "verifier": {
+        "name", "repository", "authors", "version",
+        "written_without_reading_owner_implementation",
+    },
+    "inputs": {"files"},
+    "authorship": {"fixtures", "harness", "harness_role"},
+    "run": {"project", "owner", "runners", "started_at", "finished_at", "environment"},
+}  # fmt: skip
 #: What a record needs, as dotted paths into the claim file.
 REQUIRED = (
-    "claim.id", "claim.statement", "claim.owner",
-    "case_set.name", "case_set.version",
+    "claim.id", "claim.statement", "claim.owner", "claim.owner.project",
+    "claim.owner.owner", "claim.owner.maintainers",
+    "case_set.name", "case_set.version", "inputs.files",
     "verifier.name", "verifier.authors",
     "authorship.fixtures", "authorship.harness", "authorship.harness_role",
-    "run.project", "run.runners", "run.started_at", "run.finished_at", "run.environment",
+    "run.project", "run.owner", "run.runners", "run.started_at", "run.finished_at",
+    "run.environment",
     "public_evidence",
 )  # fmt: skip
 #: Said on every record of a run of this simulator, whoever ran it.
@@ -102,8 +119,38 @@ def _get(data: Mapping[str, Any], dotted: str) -> Any:
     return node
 
 
+def _names(value: object) -> list[str]:
+    """Return people or owners as a list of handles: trimmed, without ``@``, blanks dropped."""
+    items = value if isinstance(value, list) else [] if value is None else [value]
+    out = []
+    for item in items:
+        name = str(item).strip().lstrip("@").strip()
+        if name:
+            out.append(name)
+    return out
+
+
+def _people(value: object) -> set[str]:
+    return {name.casefold() for name in _names(value)}
+
+
 def _empty(value: Any) -> bool:
-    return value is None or (isinstance(value, str | list | dict) and not value)
+    if isinstance(value, list):
+        return not _names(value)
+    if isinstance(value, str):
+        return not value.strip()
+    return value is None or (isinstance(value, Mapping) and not value)
+
+
+def _plain(value: Any) -> Any:
+    """Return *value* with every date written as ISO 8601, as YAML may have read one."""
+    if isinstance(value, datetime.date | datetime.datetime):
+        return value.isoformat()
+    if isinstance(value, Mapping):
+        return {str(k): _plain(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_plain(v) for v in value]
+    return value
 
 
 def claim_problems(claim: object) -> list[str]:
@@ -118,6 +165,27 @@ def claim_problems(claim: object) -> list[str]:
         for key in claim
         if key not in FIELDS_A_RECORD_MAY_SET
     ]
+    for part, keys in PART_KEYS.items():
+        value = _get(claim, part)
+        if value is None:
+            continue
+        if not isinstance(value, Mapping):
+            found.append(f"{part} is a mapping")
+            continue
+        found += [
+            f"unknown key {part}.{key}: {part} has {', '.join(sorted(keys))}"
+            for key in value
+            if key not in keys
+        ]
+    for part in ("limitations", "reproducibility"):
+        value = claim.get(part)
+        if value is not None and not (
+            isinstance(value, list) and all(isinstance(v, str) for v in value)
+        ):
+            found.append(f"{part} is a list of sentences")
+    evidence = claim.get("public_evidence")
+    if evidence is not None and not isinstance(evidence, str):
+        found.append("public_evidence is an address")
     role = _get(claim, "authorship.harness_role")
     if role is not None and role not in HARNESS_ROLES:
         found.append(f"authorship.harness_role is one of {', '.join(HARNESS_ROLES)}")
@@ -129,8 +197,13 @@ def claim_problems(claim: object) -> list[str]:
         found.append("case_set.expect is a mapping of what each case must show")
     else:
         for name, wanted in expect.items():
-            if isinstance(wanted, Mapping) and not set(wanted) <= {"min", "max"}:
-                found.append(f"case_set.expect.{name}: a bound is min, max or both")
+            if not isinstance(wanted, Mapping):
+                continue
+            numbers = all(
+                isinstance(v, int | float) and not isinstance(v, bool) for v in wanted.values()
+            )
+            if not wanted or not set(wanted) <= {"min", "max"} or not numbers:
+                found.append(f"case_set.expect.{name}: a bound is min, max or both, each a number")
     for key in ("scenarios", "gates", "agents", "seeds", "cases"):
         value = _get(claim, f"case_set.{key}")
         if value is not None and not isinstance(value, list):
@@ -170,13 +243,29 @@ def _pinned_commit(commit: object, repo: Path) -> str:
     return found.stdout.decode().strip()
 
 
+def _published(commit: str, repo: Path) -> bool:
+    """Whether *commit* is reachable from a remote branch or from a tag."""
+    for listing in (("branch", "-r", "--contains", commit), ("tag", "--contains", commit)):
+        found = _git(repo, *listing)
+        if found.returncode == 0 and found.stdout.strip():
+            return True
+    return False
+
+
 def _pinned_file(path: object, commit: str, repo: Path) -> dict[str, str]:
     """Return a file's path and the SHA-256 of its bytes at *commit*."""
     name = str(path)
     pure = PurePosixPath(name)
     if pure.is_absolute() or ".." in pure.parts or not name:
         raise RecordError(f"{name!r}: an input is a path inside the repository")
-    blob = _git(repo, "show", f"{commit}:{pure}")
+    entry = _git(repo, "ls-tree", commit, "--", str(pure)).stdout.decode().split()
+    if not entry:
+        raise RecordError(f"{name} is not in commit {commit[:12]}")
+    if entry[1] != "blob":
+        raise RecordError(f"{name} is a {entry[1]} in commit {commit[:12]}, not a file")
+    if entry[0] == "120000":
+        raise RecordError(f"{name} is a symbolic link in commit {commit[:12]}; name the file")
+    blob = _git(repo, "cat-file", "blob", entry[2])
     if blob.returncode != 0:
         raise RecordError(f"{name} is not in commit {commit[:12]}")
     return {"path": str(pure), "sha256": hashlib.sha256(blob.stdout).hexdigest()}
@@ -186,48 +275,63 @@ def _pinned_file(path: object, commit: str, repo: Path) -> dict[str, str]:
 
 
 def _norm(name: object) -> str:
-    return str(name or "").strip().lower().replace(" ", "-")
+    """Return a project's name in one spelling.
+
+    The last part of a path or address, letters and digits only, so that
+    ``Agentic Data Center``, ``agentic_datacenter`` and
+    ``github.com/agentic-datacenter/agentic-datacenter`` are one name.
+    """
+    text = str(name or "").strip().rstrip("/").rsplit("/", 1)[-1].casefold()
+    return re.sub(r"[^a-z0-9]", "", text)
 
 
-def _shares_owner_with_this_project(project: str, repo: Path) -> bool:
-    """Whether *project* is enrolled here with ``relation: benchmark_authors``."""
-    for path in sorted((repo / PARTICIPANTS).glob("*.yaml")):
+#: Agentic-Datacenter's own names.
+THIS_PROJECT_NAMES = {_norm(THIS_PROJECT), _norm("agentic-datacenter/agentic-datacenter")}
+
+
+def _names_of_projects_with_this_owner() -> set[str]:
+    """Every name of every system enrolled here with ``relation: benchmark_authors``.
+
+    Read from this tool's own repository, never from the one a run points at,
+    so that the rule cannot be lost by pointing elsewhere.
+    """
+    names = set(THIS_PROJECT_NAMES)
+    for path in sorted((REPO / PARTICIPANTS).glob("*.yaml")):
         entry = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        names = {_norm(entry.get("id")), _norm(entry.get("name")), _norm(entry.get("gate"))}
-        if _norm(project) in names and entry.get("relation") == "benchmark_authors":
-            return True
-    return False
+        if entry.get("relation") == "benchmark_authors":
+            for key in ("id", "name", "gate", "project_url"):
+                if entry.get(key):
+                    names.add(_norm(entry[key]))
+    return names
 
 
-def same_owner(one: str, other: str, repo: Path = REPO) -> bool:
+def same_owner(one: str, other: str) -> bool:
     """Whether two projects have one owner, by name or by this repository's enrolment.
 
     Agentic-Datacenter and every system enrolled with ``relation:
-    benchmark_authors`` have the same owner, and so do any two of those.
+    benchmark_authors`` have the same owner, and so do any two of those. A
+    name is matched however it is spelled, and by its repository's name.
     """
     a, b = _norm(one), _norm(other)
+    if not a or not b:
+        return False
     if a == b:
         return True
-    ours = {THIS_PROJECT}
-    for name in (a, b):
-        if name != THIS_PROJECT and _shares_owner_with_this_project(name, repo):
-            ours.add(name)
+    ours = _names_of_projects_with_this_owner()
     return a in ours and b in ours
-
-
-def _people(value: object) -> set[str]:
-    if isinstance(value, str):
-        return {value.lower()}
-    if isinstance(value, list):
-        return {str(v).lower() for v in value}
-    return set()
 
 
 # --- cases --------------------------------------------------------------------------
 
 
-def _case_id(run: Mapping[str, Any]) -> str:
-    return f"{run['scenario']}.{run['gate']}.{run['agent']}.{run['seed']}"
+CASE_KEYS = ("scenario", "gate", "agent", "seed")
+
+
+def _case_id(run: Mapping[str, Any]) -> str | None:
+    """Return a run's case, or None for a run that does not say which case it is."""
+    if not all(run.get(key) not in (None, "") for key in CASE_KEYS):
+        return None
+    return ".".join(str(run[key]) for key in CASE_KEYS)
 
 
 def _case_set(spec: Mapping[str, Any]) -> list[str]:
@@ -255,10 +359,19 @@ def _differences(expected: Mapping[str, Any], observed: Mapping[str, Any]) -> li
     out = []
     for name, wanted in expected.items():
         got = observed.get(name)
+        if got is None:
+            out.append(f"{name} is not in the card")
+            continue
+        if isinstance(wanted, bool) or isinstance(got, bool):
+            # True is not 1 and False is not 0, whatever Python says.
+            if not (isinstance(wanted, bool) and isinstance(got, bool) and wanted is got):
+                out.append(f"{name} expected {wanted}, observed {got}")
+            continue
         if isinstance(wanted, Mapping):
             low, high = wanted.get("min"), wanted.get("max")
             inside = (
                 isinstance(got, int | float)
+                and not isinstance(got, bool)
                 and (low is None or got >= low)
                 and (high is None or got <= high)
             )
@@ -276,14 +389,21 @@ def _differences(expected: Mapping[str, Any], observed: Mapping[str, Any]) -> li
 # --- the record ---------------------------------------------------------------------
 
 
-def _independent_run(claim: Mapping[str, Any], repo: Path) -> dict[str, Any]:
+def _independent_run(claim: Mapping[str, Any]) -> dict[str, Any]:
     runners = _people(_get(claim, "run.runners"))
     owner = _get(claim, "claim.owner") or {}
     reasons = []
     owner_project = str(owner.get("project", ""))
     run_project = str(_get(claim, "run.project") or "")
-    if same_owner(owner_project, run_project, repo) or (
-        owner.get("owner") and _norm(owner.get("owner")) == _norm(_get(claim, "run.owner"))
+    owners_side = _people(owner.get("owner")) | _people(owner.get("maintainers"))
+    runs_side = _people(_get(claim, "run.owner"))
+    if (
+        same_owner(owner_project, run_project)
+        or (owners_side & runs_side)
+        or (
+            _norm(owner.get("owner"))
+            and _norm(owner.get("owner")) == _norm(_get(claim, "run.owner"))
+        )
     ):
         reasons.append(
             f"{run_project} and {owner_project} have the same owner: the run is not by "
@@ -334,6 +454,16 @@ def _independent_implementation(claim: Mapping[str, Any], run: Mapping[str, Any]
                                        "without reading the owner's implementation"]}  # fmt: skip
 
 
+def _with_names(claim: Mapping[str, Any]) -> dict[str, Any]:
+    out = dict(claim)
+    if isinstance(out.get("owner"), Mapping):
+        owner = dict(out["owner"])
+        if "maintainers" in owner:
+            owner["maintainers"] = _names(owner["maintainers"])
+        out["owner"] = owner
+    return out
+
+
 def build_record(folder: Path, claim: Mapping[str, Any], repo: Path = REPO) -> dict[str, Any]:
     """Return the run record of the result directory *folder* for *claim*.
 
@@ -344,6 +474,7 @@ def build_record(folder: Path, claim: Mapping[str, Any], repo: Path = REPO) -> d
     problems = claim_problems(claim)
     if problems:
         raise RecordError("; ".join(problems))
+    claim = _plain(claim)
     card_path = folder / "result_card.json"
     if not card_path.is_file():
         raise RecordError(f"no result card in {folder}")
@@ -353,7 +484,15 @@ def build_record(folder: Path, claim: Mapping[str, Any], repo: Path = REPO) -> d
     spec = claim.get("case_set") or {}
     expect = spec.get("expect") or {}
 
-    runs = {_case_id(r): r for r in card.get("runs", []) if isinstance(r, Mapping)}
+    rows = [r for r in card.get("runs", []) if isinstance(r, Mapping)]
+    grouped: dict[str, list[Mapping[str, Any]]] = {}
+    for row in rows:
+        case = _case_id(row)
+        if case is not None:
+            grouped.setdefault(case, []).append(row)
+    runs = {case: found[0] for case, found in grouped.items()}
+    repeated = {case: len(found) for case, found in grouped.items() if len(found) > 1}
+    unreadable = len(rows) - sum(len(found) for found in grouped.values())
     wanted = _case_set(spec)
     results, differences = [], []
     for case in wanted:
@@ -364,6 +503,8 @@ def build_record(folder: Path, claim: Mapping[str, Any], repo: Path = REPO) -> d
             continue
         observed = _observe(run, expect)
         found = _differences(expect, observed)
+        if case in repeated:
+            found.insert(0, f"the case is in the card {repeated[case]} times")
         if found:
             differences.append(f"{case}: " + "; ".join(found))
         results.append({"case": case, "expected": dict(expect), "observed": observed,
@@ -372,7 +513,17 @@ def build_record(folder: Path, claim: Mapping[str, Any], repo: Path = REPO) -> d
     covered = len(wanted) - len(not_run)
 
     missing = [path for path in REQUIRED if _empty(_get(claim, path))]
-    independent = _independent_run(claim, repo)
+    if not wanted:
+        missing.append("case_set.cases")
+    note_published = (
+        []
+        if _published(commit, repo)
+        else [
+            f"Commit {commit[:12]} is not on a remote branch or tag here: a reviewer may not be "
+            "able to fetch it."
+        ]
+    )
+    independent = _independent_run(claim)
     implementation = _independent_implementation(claim, independent)
     if missing:
         held = ["the record is missing " + ", ".join(missing) + "; nothing is established"]
@@ -391,9 +542,13 @@ def build_record(folder: Path, claim: Mapping[str, Any], repo: Path = REPO) -> d
 
     inputs = list(_get(claim, "inputs.files") or [])
     verifier = dict(claim.get("verifier") or {})
+    if "authors" in verifier:
+        verifier["authors"] = _names(verifier["authors"])
     verifier["commit"] = commit
     verifier.setdefault("version", spec.get("version"))
     run_part = dict(claim.get("run") or {})
+    if "runners" in run_part:
+        run_part["runners"] = _names(run_part["runners"])
     run_part["card"] = {
         "path": "result_card.json",
         "sha256": hashlib.sha256(card_path.read_bytes()).hexdigest(),
@@ -404,7 +559,7 @@ def build_record(folder: Path, claim: Mapping[str, Any], repo: Path = REPO) -> d
     return {
         "schema": SCHEMA,
         "rule": RULE,
-        "claim": dict(claim.get("claim") or {}),
+        "claim": _with_names(claim.get("claim") or {}),
         "case_set": {
             "name": spec.get("name"),
             "version": spec.get("version"),
@@ -414,19 +569,25 @@ def build_record(folder: Path, claim: Mapping[str, Any], repo: Path = REPO) -> d
         "inputs": {
             "repository": verifier.get("repository"),
             "commit": commit,
+            # Whether a reviewer can fetch it: reachable from a branch or tag of a remote.
+            "published": _published(commit, repo),
             "files": [_pinned_file(path, commit, repo) for path in inputs],
         },
         "run": run_part,
-        "authorship": dict(claim.get("authorship") or {}),
+        "authorship": {
+            key: (_names(value) if key in ("fixtures", "harness") else value)
+            for key, value in (claim.get("authorship") or {}).items()
+        },
         "results": results,
         "coverage": {
             "cases_in_set": len(wanted),
             "cases_run": covered,
             "not_run": not_run,
             "outside_the_case_set": sorted(set(runs) - set(wanted)),
+            "runs_without_a_case": unreadable,
         },
         "differences": differences,
-        "limitations": [*(claim.get("limitations") or []), SIMULATION],
+        "limitations": [*(claim.get("limitations") or []), *note_published, SIMULATION],
         "reproducibility": [
             *(claim.get("reproducibility") or []),
             "The same scenarios, seeds, profile, contracts and code give the same card, byte "
@@ -466,14 +627,14 @@ def render(record: Mapping[str, Any]) -> str:
         "## Claim",
         "",
         f"- **Claim:** {claim.get('statement', '')}",
-        f"- **Owner:** {owner.get('project', '')} ({', '.join(owner.get('maintainers') or [])})",
+        f"- **Owner:** {owner.get('project', '')} ({', '.join(_names(owner.get('maintainers')))})",
         f"- **Case set:** {record['case_set']['name']}, version `{record['case_set']['version']}`,"
         f" {record['case_set']['cases']} cases",
         "",
         "## Verifier",
         "",
         f"- **Verifier:** {verifier.get('name', '')}, commit `{verifier.get('commit', '')}`",
-        f"- **Written by:** {', '.join(verifier.get('authors') or [])}",
+        f"- **Written by:** {', '.join(_names(verifier.get('authors')))}",
         "- **Written without reading the owner's implementation:** "
         + _held(verifier.get("written_without_reading_owner_implementation")),
         "",
@@ -488,7 +649,7 @@ def render(record: Mapping[str, Any]) -> str:
         "## Run",
         "",
         f"- **Project:** {run.get('project', '')};"
-        f" **ran it:** {', '.join(run.get('runners') or [])}",
+        f" **ran it:** {', '.join(_names(run.get('runners')))}",
         f"- **When:** {run.get('started_at', '')} to {run.get('finished_at', '')}",
         f"- **Environment:** {run.get('environment', '')}",
         f"- **Card:** `{run['card']['sha256']}`, {run['card']['label']}, seeds"
@@ -545,16 +706,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         claim = yaml.safe_load(args.claim.read_text(encoding="utf-8"))
         record = build_record(args.result, claim, args.repo)
-    except (OSError, yaml.YAMLError, RecordError) as exc:
+        text = json.dumps(record, indent=2, sort_keys=False) + "\n"
+        if args.out:
+            args.out.write_text(text, encoding="utf-8")
+        else:
+            print(text, end="")
+        if args.markdown:
+            args.markdown.write_text(render(record), encoding="utf-8")
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        # ValueError includes RecordError and a claim file that is not UTF-8.
         print(f"nosai_run_record: {exc}", file=sys.stderr)
         return 2
-    text = json.dumps(record, indent=2, sort_keys=False) + "\n"
-    if args.out:
-        args.out.write_text(text, encoding="utf-8")
-    else:
-        print(text, end="")
-    if args.markdown:
-        args.markdown.write_text(render(record), encoding="utf-8")
     for field in record["missing"]:
         print(f"nosai_run_record: missing {field}; nothing is established", file=sys.stderr)
     return 0
