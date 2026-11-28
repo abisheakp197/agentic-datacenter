@@ -105,6 +105,30 @@ class BenchVersionError(RuntimeError):
     """The benchmark being run is not the frozen version."""
 
 
+def told_statements_only(factory: GateFactory, contracts: ContractLibrary) -> GovernanceGate:
+    """Build a gate from *factory* that is sent the signed statements and nothing else.
+
+    Neither the premise ``authority(<principal>, <contract>)`` nor the register's
+    record: the gate must work out who may act for itself, as one does that is
+    started with ``ADC_GATE_VERIFIES_MANDATES=1`` (ADR 0039). The run is still
+    judged by the premise, and the card counts the runs in which the gate was
+    told only the statements. A module-level function, so that a factory made
+    with ``functools.partial`` reaches a worker process.
+
+    Raises:
+        ValueError: If the gate does not let the two attributes be set.
+    """
+    gate = factory(contracts)
+    try:
+        gate.verifies_mandates = True  # type: ignore[attr-defined]
+        gate.derives_authority = True  # type: ignore[attr-defined]
+    except (AttributeError, TypeError) as exc:
+        raise ValueError(
+            f"{getattr(gate, 'name', factory)} cannot be told statements only"
+        ) from exc
+    return gate
+
+
 def load_gates() -> dict[str, GateFactory]:
     """Return every gate installed under the ``agentic_datacenter.gates`` entry-point group.
 

@@ -7,6 +7,7 @@ import json
 import os
 import sys
 from collections.abc import Mapping, Sequence
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,7 @@ from agentic_datacenter.scenarios.bench import (
     load_gates,
     merge_cards,
     run_benchmark,
+    told_statements_only,
     write_card,
     write_decisions,
 )
@@ -144,6 +146,11 @@ def bench(argv: Sequence[str]) -> int:
     actions = parser.add_subparsers(dest="action", required=True)
     run = actions.add_parser("run", help="Benchmark gates and write a result card.")
     run.add_argument("--gate", action="append", help="Gate entry point; repeat for several.")
+    run.add_argument(
+        "--statements-only", action="append", default=[], metavar="GATE",
+        help="Send this gate the signed mandate statements and nothing else: neither the "
+        "authority premise nor the register's record. Repeat for several (ADR 0039).",
+    )  # fmt: skip
     run.add_argument(
         "--agent", action="append", type=_agent_name(sorted(AGENTS)),
         help="An agent; repeat for several. Default: both scripted agents. A language model "
@@ -298,6 +305,16 @@ def bench(argv: Sequence[str]) -> int:
             file=sys.stderr,
         )
         return 2
+    not_run = [n for n in args.statements_only if n not in names]
+    if not_run:
+        print(
+            f"agentic-datacenter bench: --statements-only names a gate that is not run: "
+            f"{', '.join(not_run)}",
+            file=sys.stderr,
+        )
+        return 2
+    for name in args.statements_only:
+        installed[name] = partial(told_statements_only, installed[name])
     frozen = None
     if args.frozen.is_file():
         frozen = json.loads(args.frozen.read_text(encoding="utf-8"))
