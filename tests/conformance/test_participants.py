@@ -111,6 +111,23 @@ def test_results_stand_beside_the_built_in_gates_and_private_findings_are_only_c
 
 
 @pytest.mark.req("ADC-INT-010")
+def test_a_result_says_how_its_card_was_made() -> None:
+    """Kind, version, seeds and length, so a short run is never read as a season's result."""
+    card = {"seeds": [1, 2, 3], "duration_override_s": None}
+    told = {"kind": "self_reported", "agentic_datacenter": "benchmark-v1.7"}
+    assert participants._how_made(card, told) == (
+        "self_reported, benchmark-v1.7, 3 seeds, full length"
+    )
+    quick = {"seeds": [1], "duration_override_s": 1800}
+    run = {**told, "run": "https://github.com/x/y/actions/runs/1"}
+    assert participants._how_made(quick, run) == (
+        "[self_reported, benchmark-v1.7, 1 seed, shortened](https://github.com/x/y/actions/runs/1)"
+    )
+    shown = {**told, "report": "docs/bench/results/x/benchmark-v1.7.md"}
+    assert participants._how_made(card, shown).endswith(" · [report](results/x/benchmark-v1.7.md)")
+
+
+@pytest.mark.req("ADC-INT-010")
 def test_the_registration_form_asks_for_consent_to_be_named() -> None:
     form = yaml.safe_load((REPO / ".github/ISSUE_TEMPLATE/gate-registration.yml").read_text())
     listing = next(b for b in form["body"] if b.get("id") == "listing")

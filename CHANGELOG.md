@@ -61,6 +61,10 @@ Entries are newest first. Where an older entry names a benchmark version, a dead
 
 Added
 
+- The first listed result: REMORA on `benchmark-v1.7`, the `standard` tier (42 scenarios at full length, three seeds), beside the two reference controls on the same card. It is listed as `self_reported` with `relation: benchmark_authors`, says it is not a season's result and not independent evidence, and has [a report of its own](docs/bench/results/remora-benchmark-v1.7.md). The whole result directory is kept in `results/`, so that it can be checked after the run's artifacts expire. The table of enrolled systems now says how each card was made: who made it, the version, the seeds, full length or shortened, the run and the report.
+
+Added
+
 - A run record for the NOSAI Federation (`tools/nosai_run_record.py`). From a result card and a claim file it writes, as JSON and as a page, what the federation's rule for independently reproduced evidence asks a run record to state: the claim and its pinned case set, the verifier and its commit, each input file's digest at that commit, who ran it, when and where, who wrote the fixtures, the verifier and the harness, and each case's expected and observed result, with missing coverage, differences and limits. It keeps an independent run, an independent implementation and a claim's standing apart, never changes a standing, and never counts a run across REMORA and Agentic-Datacenter, which have one owner, as independent. Nothing in an existing card or format changes. [How to use it](docs/reference/evidence-model.md#a-run-record-for-the-nosai-federation).
 
 Changed
