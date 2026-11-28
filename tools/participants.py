@@ -103,6 +103,9 @@ def _problems(entry: Mapping[str, Any], name: str, repo: Path) -> list[str]:
         card = repo / str(result.get("card", ""))
         if not card.is_file():
             out.append(f"{name}: no card at {result.get('card')}")
+        report = result.get("report")
+        if report is not None and not (repo / str(report)).is_file():
+            out.append(f"{name}: no report at {report}")
     for finding in entry.get("findings") or []:
         if finding.get("status") not in STATUSES:
             out.append(f"{name}: a finding's status must be one of {', '.join(STATUSES)}")
@@ -145,7 +148,13 @@ def _how_made(card: Mapping[str, Any], result: Mapping[str, Any]) -> str:
         f"{'' if seeds == 1 else 's'}, {length}"
     )
     run = result.get("run")
-    return f"[{said}]({run})" if isinstance(run, str) and run.startswith("https://") else said
+    if isinstance(run, str) and run.startswith("https://"):
+        said = f"[{said}]({run})"
+    report = result.get("report")
+    if isinstance(report, str) and report.startswith("docs/bench/"):
+        # The page is docs/bench/participants.md, so a report is linked from there.
+        said += f" · [report]({report.removeprefix('docs/bench/')})"
+    return said
 
 
 def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:

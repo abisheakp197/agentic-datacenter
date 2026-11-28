@@ -25,6 +25,7 @@ results:                         # oldest first; the last is shown
     agentic_datacenter: benchmark-v1.7
     kind: verified               # made again by someone else; or self_reported
     run: https://github.com/...  # optional: the run that made the card, with its attestation
+    report: docs/bench/results/my-gate/benchmark-v1.7.md   # optional: a page that reports it
 findings:
   - id: F-001
     scenario: AD-04

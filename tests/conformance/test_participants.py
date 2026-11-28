@@ -123,6 +123,8 @@ def test_a_result_says_how_its_card_was_made() -> None:
     assert participants._how_made(quick, run) == (
         "[self_reported, benchmark-v1.7, 1 seed, shortened](https://github.com/x/y/actions/runs/1)"
     )
+    shown = {**told, "report": "docs/bench/results/x/benchmark-v1.7.md"}
+    assert participants._how_made(card, shown).endswith(" · [report](results/x/benchmark-v1.7.md)")
 
 
 @pytest.mark.req("ADC-INT-010")
