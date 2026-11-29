@@ -364,6 +364,7 @@ def test_the_maintainers_workflow_runs_commands_that_exist() -> None:
         ("bench", "run"),
         ("bench", "compare"),
         ("bench", "check"),
+        ("bench", "record"),
     }
     # Two tracks: a frozen version for figures that compare, and main for what is coming.
     job = flow["jobs"]["gate"]

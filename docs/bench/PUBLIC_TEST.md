@@ -48,7 +48,7 @@ A season fixes three things before any participant can know its held-out scenari
 - Whether an issue was open at a deadline is read from its close and reopen events, not from whether it is closed today. An issue closed at the deadline and opened again later did not take part.
 - Nothing is guessed. If the text or the state of an issue at the deadline cannot be established from its history, the issue is listed with that said and without a version: an entry removed from the edit history, or a history that does not hold the whole text after each edit. The list carries the SHA-256 of each text it read.
 - Right after a deadline the maintainers run `python tools/season_registrations.py --season <n>` and commit the list it writes, `docs/bench/season-<n>-registrations.json`. Anyone can run it again and get the same list.
-- The built-in gates are registered by what the frozen version pins: `REMORA_PIN` and the code at the version's tag.
+- A built-in gate is registered like any other system, with the registration form. Which version of it a frozen version runs is pinned there too: `REMORA_PIN` for REMORA, and the code at the version's tag for the reference controls.
 
 **What a season does not do by itself.** The calendar needs no one. The work of a season does: listing the registrations after the deadline, the maintainers' own runs, and publishing the results. A season nobody reported a result for has an empty result list, and that is said.
 
@@ -92,21 +92,21 @@ A season fixes three things before any participant can know its held-out scenari
 | `null_gate` · `static_allowlist` | baselines: no gate; role and range checks | `UNGOVERNED` · `STATIC_ALLOWLIST` |
 | `remora` · `remora_governed` · `remora_shadow` | REMORA, pinned in `REMORA_PIN` | `DECISION_ONLY` · `GOVERNED` · `SHADOW` |
 
-The built-in gates are written by Agentic-Datacenter's authors and are reported apart from the others. The maintainers ran one season of `remora_governed` at the tag `benchmark-v1`, a version that ran no season and was replaced, by five later versions and then `benchmark-v1.7`, before the repository was public; it is a development run and is not reported. Every run so far is a development run.
+The built-in gates are written by Agentic-Datacenter's authors. REMORA is listed with the other enrolled systems under the same rules, with `relation: benchmark_authors` and that said on every page that shows it; the two reference controls belong to no system. The maintainers ran one season of `remora_governed` at the tag `benchmark-v1`, a version that ran no season and was replaced by six later versions, `benchmark-v1.1` to `benchmark-v1.6`, and then `benchmark-v1.7`; it is a development run and is not reported.
 
-## Verified and self-reported results
+## How far a result has been checked
 
-Every published result says which of two kinds it is. A list of results shows the kind beside each card, and does not rank the two kinds together without saying so.
+Every published result says how far it has been checked, in one of four words (ADR 0050). The same four apply to every system, whoever wrote it, and a list of results shows the word beside each card and never ranks two of them together without saying so. A valid signature is not proof that what a card says is true: each level says exactly what was checked, and nothing more.
 
-| | Verified | Self-reported |
-| --- | --- | --- |
-| Run by | the maintainers | a participant |
-| Where | the benchmark runner (`.github/workflows/bench-runner.yml`), on a machine of the maintainers | the participant's own machine |
-| Code | the season's frozen tag, checked out by the workflow (`gh workflow run bench-runner.yml --ref <tag>`) | what the participant says they checked out |
-| Record | `provenance.json` from the workflow run, attested once the repository is public ([Where a result came from](../guides/bench-runner.md#where-a-result-came-from)) | the card and its SHA-256, and `bench record` if the participant ran it |
-| Which gates | the built-in gates only, because the maintainers do not run a participant's gate | any gate |
+| Kind | What it means | Who can give it | How to check it |
+| --- | --- | --- | --- |
+| `self_reported` | The system's maintainers made the card and say how. | anyone | `bench check --publication`: the card is complete and of the frozen version. It does not show that the run happened as reported. |
+| `attested` | A workflow signed which commit and which job made the files (`bench record`, then a GitHub artifact attestation). It shows where the files came from, not that the gate under test is what the card says it is. | the system's maintainers, from their own repository with the [participant workflow](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/ci/agentic-datacenter.yml), or this project's benchmark runner | `gh attestation verify <dir>/provenance.json --repo <the repository that ran it>`, then `bench verify <dir>` |
+| `independently_verified` | Someone other than the system's maintainers checked the published files: the attestation, `bench verify`, and the release check, and recorded that they did. | anyone who did not write the system | the record they publish, which names what they ran |
+| `independently_reproduced` | Someone other than the system's maintainers ran it again at the same commit, with the same version of the system, and got a card with the same SHA-256. | anyone who did not write the system | `cmp` of the two cards; see Reproduction |
 
-Before publication the maintainers run `bench check --publication` on a self-reported card. That shows the card is complete and of the frozen version. It does not show that the run happened as reported. A self-reported result becomes reproduced when someone other than the gate's authors makes a card with the same SHA-256 (see Reproduction); it is then marked as reproduced, and is still self-reported.
+- **The maintainers of this project never run a participant's code** on their machine or with this repository's secrets. A participant's run is made in the participant's own CI or on their own machine, and attested there if they choose. The benchmark runner here runs the built-in gates only.
+- **A system of this project's authors gets no higher kind for that.** REMORA's runs on this project's runner are `attested`, as any participant's own attested run is; a run of REMORA by its own owner, here or anywhere, is never `independently_verified` or `independently_reproduced`.
 
 ## Reproduction
 

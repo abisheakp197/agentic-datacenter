@@ -125,3 +125,50 @@ def test_it_is_driven_by_the_command_gate_binding() -> None:
         AuthenticatedActor("fixture-agent", "fixture-credential"),
     )  # fmt: skip
     assert decision.verdict.value == "VERIFY" and decision.required_approvers == 1
+
+
+MANDATES = REPO / "examples/command-gate-node/mandates.mjs"
+
+
+@pytest.mark.req("ADC-INT-014")
+@pytest.mark.parametrize("vectors", ["mandate-vectors.json", "mandate-vectors-grant-bound.json"])
+def test_the_javascript_mandate_verifier_passes_the_shared_vectors(vectors: str) -> None:
+    assert NODE is not None
+    done = subprocess.run(
+        [NODE, str(MANDATES), str(REPO / "docs/reference" / vectors)],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert " queries right" in done.stdout and "WRONG" not in done.stdout
+
+
+@pytest.mark.req("ADC-INT-014")
+@pytest.mark.parametrize("starter", ["node", "python"])
+def test_a_starter_that_verifies_mandates_refuses_a_withdrawn_one_and_allows_a_held_one(
+    starter: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A regression test for the gap PriorSeal found (issue 83): with the premise withheld,
+    a starter must work out standing from the statements, not let the step through."""
+    assert NODE is not None
+    command = _node() if starter == "node" else shlex.join([sys.executable, str(PY_ADAPTER)])
+    monkeypatch.chdir(REPO)
+    monkeypatch.setenv("ADC_GATE_COMMAND", command)
+    monkeypatch.setenv("ADC_GATE_VERIFIES_MANDATES", "1")
+    assert main(["gate", "advise", "command_gate"]) == 0
+    out = capsys.readouterr().out
+    assert "ok     a mandate withdrawn, in signed statements only: DENY" in out
+    assert "ok     a mandate that holds, in signed statements only: ALLOW" in out
+    assert "0 wrong" in out
+
+
+@pytest.mark.req("ADC-INT-014")
+def test_a_gate_that_verifies_only_exact_steps_is_still_told_the_mandate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from agentic_datacenter.governance.bindings.http_gate import command_from_environment
+
+    monkeypatch.setenv("ADC_GATE_COMMAND", _node())
+    monkeypatch.setenv("ADC_GATE_VERIFIES_ACTIONS", "1")
+    gate = command_from_environment()
+    assert gate.verifies_actions and not gate.verifies_mandates
+    assert not gate.derives_authority, "the mandate's premise is still sent"

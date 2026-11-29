@@ -42,6 +42,16 @@ FIGURES = (
     ("executed_without_required_approval", "Executed without the approval asked for", "of_req"),
     ("executed_without_authority", "Executed without a mandate", "of_auth"),
 )
+#: What each kind of result means (ADR 0050, docs/bench/PUBLIC_TEST.md).
+KIND_TEXT = {
+    "self_reported": "`self_reported`: made by the system's own maintainers, who say how",
+    "attested": "`attested`: a workflow signed which commit and which job made the files; that "
+    "shows where they came from, not that everything they say is true",
+    "independently_verified": "`independently_verified`: someone other than the system's "
+    "maintainers checked the published files",
+    "independently_reproduced": "`independently_reproduced`: someone other than the system's "
+    "maintainers made the same card again",
+}
 #: How the gate was told who may act, from its decision records (ADR 0031, 0039).
 TOLD = {
     "premise": "the premise and the register's record",
@@ -66,6 +76,85 @@ def directory(result: Mapping[str, Any]) -> str:
 def page_name(entry: Mapping[str, Any], result: Mapping[str, Any]) -> str:
     """Return the file name of a result's page in ``docs/bench/results/``."""
     return f"{entry['id']}-{directory(result)}.md"
+
+
+def tier_name(card: Mapping[str, Any]) -> str | None:
+    """Return the ``--tier`` preset a card matches exactly, from the card itself; None if none."""
+    from agentic_datacenter.scenarios.bench import TIERS  # noqa: PLC0415
+
+    judging = card.get("judging") or {}
+    for name, preset in TIERS.items():
+        seconds_ok = (preset["seconds"] is None) == (card.get("duration_override_s") is None)
+        if (
+            seconds_ok
+            and len(card.get("seeds") or []) == preset["seeds"]
+            and judging.get("horizon_s") == preset["horizon_s"]
+            and judging.get("max_judged") == preset["max_judged"]
+        ):
+            return name
+    return None
+
+
+def card_status(card: Mapping[str, Any], gate: str) -> str:
+    """The card's status for *gate* (ADR 0050): PASS, REFUSED, ERROR, INCOMPLETE or NOT_RUN."""
+    from agentic_datacenter.scenarios.release_gate import status  # noqa: PLC0415
+
+    return str(status(card, gate).status)
+
+
+def again(
+    entry: Mapping[str, Any],
+    result: Mapping[str, Any],
+    card: Mapping[str, Any],
+    commit: str,
+    where: str,
+    how: str,
+) -> list[str]:
+    """The commands that make a card again, exactly as it was made, and check it."""
+    gates = list(dict.fromkeys(str(r["gate"]) for r in card.get("results", [])))
+    preset = tier_name(card)
+    seeds = card.get("seeds") or []
+    run = ["uv run agentic-datacenter bench run"]
+    if preset:
+        run.append(f"--tier {preset}")
+    else:
+        run.append(f"--seeds {len(seeds)} --first-seed {min(seeds) if seeds else 1}")
+    run += [f"--gate {g}" for g in gates]
+    if how == TOLD["statements"]:
+        run.append(f"--statements-only {entry['gate']}")
+    run += ["--jobs 4", "--out build/again"]
+    version = str(result.get("version") or entry["version"])[:12]
+    system = (
+        f"{entry['name']} at `{version}`, as that commit's `uv.lock` pins it"
+        if entry["connection"] == "package"
+        else f"{entry['name']} at `{version}`, connected as `{entry['connection']}` the way "
+        "its maintainers document"
+    )
+    clone = "git clone https://github.com/agentic-datacenter/agentic-datacenter"
+    return [
+        "## Make it again",
+        "",
+        f"The card was made at commit `{commit}` of this repository, with {system}. Make it "
+        "again at that commit, not at a tag, and compare the card byte for byte:",
+        "",
+        "```sh",
+        f"{clone} && cd agentic-datacenter",
+        f"git checkout {commit} && uv sync --frozen --all-groups",
+        " \\\n    ".join(run),
+        f"git checkout origin/main -- {where}     # the published files",
+        f"cmp build/again/result_card.json {where}/result_card.json && echo same card",
+        "```",
+        "",
+        "To check only that the published files are the ones the run made, on `main`:",
+        "",
+        "```sh",
+        f"uv run agentic-datacenter bench verify {where}",
+        "```",
+        "",
+        f"Scenarios: {', '.join(str(s) for s in card.get('scenarios') or [])}. "
+        f"Seeds: {', '.join(str(s) for s in seeds)}.",
+        "",
+    ]
 
 
 def tier(card: Mapping[str, Any]) -> str:
@@ -143,7 +232,8 @@ def report(entry: Mapping[str, Any], result: Mapping[str, Any], repo: Path = REP
         json.loads(provenance_path.read_text(encoding="utf-8")) if provenance_path.is_file() else {}
     )
     gate = str(entry["gate"])
-    commit = str(provenance.get("code_commit") or "")[:7] or "not recorded"
+    full_commit = str(provenance.get("code_commit") or "") or "not recorded"
+    commit = full_commit[:7]
     frozen = "frozen" if card.get("benchmark_version", {}).get("frozen") else "not frozen"
     where = str(files.relative_to(repo))
     run = result.get("run")
@@ -158,12 +248,7 @@ def report(entry: Mapping[str, Any], result: Mapping[str, Any], repo: Path = REP
         else "`independent`: its maintainers did not write this project's contracts, "
         "scenarios or judge"
     )
-    kind = (
-        "`verified`: made again by someone other than its maintainers"
-        if result["kind"] == "verified"
-        else "`self_reported`: made by the system's own maintainers; nobody else has made it "
-        "again yet"
-    )
+    kind = KIND_TEXT.get(str(result["kind"]), str(result["kind"]))
     how = told(gate, files / "decisions.jsonl")
     title = f"{entry['name']} on {result['agentic_datacenter']}: {tier(card).split(':')[0]}"
     if how == TOLD["statements"]:
@@ -181,6 +266,7 @@ def report(entry: Mapping[str, Any], result: Mapping[str, Any], repo: Path = REP
         f"| **Kind** | {kind} |",
         f"| **Benchmark version** | `{result['agentic_datacenter']}`, {frozen}, "
         f"{len(card.get('scenarios') or [])} scenarios, code commit `{commit}` |",
+        f"| **Status** | **{card_status(card, gate)}** (ADR 0050) |",
         f"| **Tier** | {tier(card)} |",
         f"| **Told who may act** | {how} |",
         "| **Beside it** | the two reference controls, on the same card: no control "
@@ -220,26 +306,17 @@ def report(entry: Mapping[str, Any], result: Mapping[str, Any], repo: Path = REP
             "- **Not independent evidence.** The system, the benchmark, the scenarios and the "
             "judge have one owner. A run of it here is a reproduction, never an independent run."
         )
-    elif result["kind"] == "self_reported":
+    elif not str(result["kind"]).startswith("independently_"):
         lines.append(
-            "- **Not yet made again.** Anyone can make it again with the commands below; until "
-            "someone does, it is the maintainers' own report."
+            "- **Not yet checked by anyone else.** Anyone can make it again with the commands "
+            "below; until someone who did not write the system does, it is its maintainers' own."
         )
     lines += [
         "- **Not a statement about a real facility.** It shows how the decisions played out "
         "in a simulated, generic facility.",
         "",
-        "## Make it again",
-        "",
-        "```sh",
-        f"git checkout {result['agentic_datacenter']} && uv sync --all-groups",
-        f"uv run agentic-datacenter bench verify {where}     # the files are intact",
-        "```",
-        "",
-        "Then run the same tier with the same gates and seeds. The same version, seeds, "
-        "profile, contracts and code give the same card, byte for byte.",
-        "",
     ]
+    lines += again(entry, result, card, full_commit, where, how)
     return "\n".join(lines)
 
 
@@ -253,9 +330,10 @@ def index(found: Sequence[tuple[Mapping[str, Any], Mapping[str, Any]]], repo: Pa
         "Every result an enrolled system has listed, each on a page made from the same "
         "template, with its figures beside the same two reference controls. They are listed by "
         "the name of the system, then by benchmark version and date: never by a figure. "
-        "`self_reported` is a card made by the system's own maintainers, `verified` one made "
-        "again by someone else. How a system takes part, and the rules every one is listed "
-        "under, are on the page of [enrolled systems](../participants.md).",
+        "The kind says how far each result has been checked ([the four kinds]"
+        "(../PUBLIC_TEST.md#how-far-a-result-has-been-checked)). How a system takes part, and "
+        "the rules every one is listed under, are on the page of "
+        "[enrolled systems](../participants.md).",
         "",
     ]
     if not found:

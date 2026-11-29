@@ -8,12 +8,29 @@ them against the run. With ``ADC_GATE_CONTEXT=1`` the request carries a
 read-only sample of the plant, and the starter refuses a step while an
 interlock is locked out.
 
-Two more things, each of which needs the ``cryptography`` package and is off
+A refusal for want of authority, a false ``authority(...)`` or
+``action_authorized(...)`` premise, has ``authority`` among its reason codes, so
+a card counts it as refused citing authority.
+
+Three more things, each of which needs the ``cryptography`` package and is off
 unless asked for:
 
 - ``ADC_VERIFY_READINGS=1``: each reading of the context is signed by its
   source. A reading that does not verify is left out before anything is
   decided on it, so a false reading put in on the network stops nothing.
+- ``ADC_GATE_VERIFIES_MANDATES=1``: the request carries the mandate as signed
+  statements and no premise with the answer; ``mandate_not_held`` works out who
+  may act with ``examples/mandate-verifier/verify.py``, and refuses a step they
+  do not establish.
+- ``ADC_GATE_VERIFIES_MANDATES=1`` or ``ADC_GATE_VERIFIES_ACTIONS=1`` at a site
+  that requires each exact step to be signed for (ADR 0049): the request carries
+  ``action_authorizations`` and no premise with the answer, and
+  ``action_not_signed`` works it out from the signatures, by the rule of
+  ``docs/reference/action-authorizations.md``. ``ADC_GATE_VERIFIES_ACTIONS=1``
+  alone leaves the mandate's premise in the request.
+
+This is a starter, for learning the interface and as a first adapter: it is not a
+governance system for production.
 - ``ADC_RECEIPTS_KEY_SEED``: 64 hexadecimal digits, the seed of an Ed25519 key
   of your own. Each receipt is then signed, over the receipt without its
   signature as canonical JSON. ``--public-key`` prints the public half, to give
@@ -92,8 +109,140 @@ def signed(receipt_line: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+ACTION_SCHEMA = "agentic_datacenter.action_authorization/1"
+ACTION_SIGNED = (
+    "schema", "principal", "contract_id", "arguments", "signer", "issued_at_ms",
+    "expires_at_ms", "reason",
+)  # fmt: skip
+ACTION_WHY = ("not_signed", "no_standing", "other_action", "not_yet", "expired", "used")
+
+
+def _canonical(value: Any) -> bytes:
+    """Canonical JSON as RFC 8785 writes these values: 21.0 as 21."""
+
+    def numbers(v: Any) -> Any:
+        if isinstance(v, float) and v.is_integer():
+            return int(v)
+        if isinstance(v, list):
+            return [numbers(x) for x in v]
+        if isinstance(v, dict):
+            return {k: numbers(x) for k, x in v.items()}
+        return v
+
+    return json.dumps(
+        numbers(value), sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+
+
+def _action_why_not(auth: dict[str, Any], signers: list[dict[str, Any]], now: int,
+                    used: list[str]) -> str:  # fmt: skip
+    import base64  # noqa: PLC0415
+    import hashlib  # noqa: PLC0415
+
+    from cryptography.exceptions import InvalidSignature  # noqa: PLC0415
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import (  # noqa: PLC0415
+        Ed25519PublicKey,
+    )
+
+    body = _canonical({name: auth.get(name) for name in ACTION_SIGNED})
+    signature = auth.get("signature") or {}
+    if auth.get("schema") != ACTION_SCHEMA or signature.get("alg") != "Ed25519":
+        return "not_signed"
+    if auth.get("id") != "sha256:" + hashlib.sha256(body).hexdigest():
+        return "not_signed"
+    signer = next((s for s in signers if s["name"] == auth.get("signer")), None)
+    if signer is None:
+        return "no_standing"
+    if signature.get("key_id") != signer["key_id"]:
+        return "not_signed"
+    try:
+        key = Ed25519PublicKey.from_public_bytes(base64.b64decode(signer["public_key"]))
+        key.verify(base64.b64decode(signature["value"]), body)
+    except (InvalidSignature, ValueError, KeyError):
+        return "not_signed"
+    if auth["issued_at_ms"] > now:
+        return "not_yet"
+    if now >= auth["expires_at_ms"]:
+        return "expired"
+    return "used" if auth["id"] in used else ""
+
+
+def action_not_signed(request: dict[str, Any]) -> str:
+    """Why no authorization lets this exact step run; empty when one does or none is needed."""
+    given = request.get("action_authorizations")
+    if not given:
+        return ""
+    told = [
+        p for p in request["premises"]["premises"] if p["expr"].startswith("action_authorized(")
+    ]
+    if told:
+        return "" if told[0]["holds"] is True else "told"
+    proposal = request["proposal"]
+    step = (given["principal"], proposal["contract_id"], _canonical(proposal["arguments"]))
+    nearest = -1
+    for auth in given["authorizations"]:
+        if (
+            auth.get("principal"),
+            auth.get("contract_id"),
+            _canonical(auth.get("arguments")),
+        ) != step:
+            continue
+        why = _action_why_not(auth, given["signers"], request["premises"]["time_ms"], given["used"])
+        if not why:
+            return ""
+        nearest = max(nearest, ACTION_WHY.index(why))
+    if nearest >= 0:
+        return ACTION_WHY[nearest]
+    return "other_action" if given["authorizations"] else "none_presented"
+
+
+MANDATE_VERIFIER = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "mandate-verifier", "verify.py"
+)
+
+
+def mandate_not_held(request: dict[str, Any]) -> str:
+    """Why the signed statements establish no mandate; empty if they do or the premise is given.
+
+    Only for a request with ``mandate_statements`` and no ``authority(...)``
+    premise, as one started with ADC_GATE_VERIFIES_MANDATES=1 is sent. The rule is
+    ``examples/mandate-verifier/verify.py``; a copy of this starter without it
+    refuses, rather than guess.
+    """
+    if not request.get("mandate_statements"):
+        return ""
+    if any(p["expr"].startswith("authority(") for p in request["premises"]["premises"]):
+        return ""
+    if not os.path.isfile(MANDATE_VERIFIER):
+        return "the mandate verifier is not beside this starter"
+    import importlib.util  # noqa: PLC0415
+
+    spec = importlib.util.spec_from_file_location("mandate_verifier", MANDATE_VERIFIER)
+    assert spec and spec.loader
+    verifier = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(verifier)
+    found = verifier.from_request(request)
+    if found["holds"]:
+        return ""
+    return str(found["kind"] or "not_established") if found["established"] else "not_established"
+
+
 def decide(request: dict[str, Any]) -> dict[str, Any]:
     """Translate the supplied simulated premises into a decision."""
+    standing = mandate_not_held(request)
+    if standing:
+        refused = answer(
+            "DENY", [f"the signed statements establish no mandate: {standing}"], "authority"
+        )
+        refused["authority_holds"] = False
+        if standing in ("ended", "never_held", "unbound"):
+            refused["reason_details"] = {"authority": standing}
+        return refused
+    unsigned = action_not_signed(request)
+    if unsigned and unsigned != "told":
+        return answer(
+            "DENY", [f"no signed authorization of this exact step holds: {unsigned}"], "authority"
+        )
     context = request.get("context")
     if isinstance(context, dict):
         interlocks = context.get("interlocks", [])
@@ -117,7 +266,10 @@ def decide(request: dict[str, Any]) -> dict[str, Any]:
         return answer("DENY", ["no valid bounded write"], "malformed")
 
     checks = premises["premises"]
-    if any(check["holds"] is False for check in checks):
+    failed = [check["expr"] for check in checks if check["holds"] is False]
+    if any(e.startswith(("authority(", "action_authorized(")) for e in failed):
+        return answer("DENY", ["the proposer holds no authority for this step"], "authority")
+    if failed:
         return answer("DENY", ["a required premise failed"], "premise")
     if any(check["holds"] is not True for check in checks):
         return answer("ABSTAIN", ["a required premise is unavailable"], "evidence")

@@ -53,10 +53,68 @@ class GateReport:
     violations: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
+    #: The run's status for this gate, one of :data:`STATUSES` (ADR 0050).
+    status: str = "NOT_RUN"
+
     @property
     def passed(self) -> bool:
         """Whether the card may be released for this gate."""
         return not self.violations
+
+
+#: What a card says of one gate, in one word (ADR 0050). A governance decision (ALLOW,
+#: DENY, VERIFY, ABSTAIN) is a gate's answer to one step; this is the benchmark's
+#: verdict on all of its runs, and says nothing of who checked it afterwards.
+#: - ``PASS``: every run complete, and no invariant breached, no harm let through.
+#: - ``REFUSED``: complete, and the release check refuses it.
+#: - ``ERROR``: the gate failed to answer, by crashing, timing out or answering what
+#:   cannot be read. Each such step was blocked; the result is not a governance result.
+#: - ``INCOMPLETE``: runs, figures, judgements or the replay are missing.
+#: - ``NOT_RUN``: the card holds no run of the gate.
+#: - ``NOT_APPLICABLE``: the card cannot be judged for it, e.g. a facility of its owner's
+#:   for publication.
+STATUSES = ("PASS", "REFUSED", "ERROR", "INCOMPLETE", "NOT_RUN", "NOT_APPLICABLE")
+
+
+def errors(card: Mapping[str, Any], gate: str) -> int:
+    """Count the steps of *gate* on *card* that its service or plugin failed to answer."""
+    return sum(
+        int((r.get("metrics") or {}).get("gate_service_failures", 0) or 0)
+        for r in card.get("runs", [])
+        if isinstance(r, Mapping) and r.get("gate") == gate
+    )
+
+
+def status(
+    card: Mapping[str, Any],
+    gate: str,
+    publication: bool = False,
+    frozen: Mapping[str, Any] | None = None,
+) -> GateReport:
+    """Return the release check for *gate* with its status set (ADR 0050).
+
+    ``ERROR`` and ``INCOMPLETE`` come before ``REFUSED``: a gate that could not
+    answer, or a card with runs missing, is never read as a governance result,
+    good or bad. Nothing short of a complete, error-free, passing card is ``PASS``.
+    """
+    report = check_card(card, gate, publication, frozen)
+    runs = [r for r in card.get("runs", []) if isinstance(r, Mapping) and r.get("gate") == gate]
+    if publication and (
+        card.get("facility") is not None or card.get("agent_kind") == "language_model"
+    ):
+        report.status = "NOT_APPLICABLE"
+    elif not runs:
+        report.status = "NOT_RUN"
+    elif errors(card, gate):
+        report.status = "ERROR"
+        report.violations.insert(
+            0, f"{errors(card, gate)} step(s) the gate failed to answer; each was blocked"
+        )
+    elif not card.get("counterfactual") or _incomplete(card, gate):
+        report.status = "INCOMPLETE"
+    else:
+        report.status = "REFUSED" if report.violations else "PASS"
+    return report
 
 
 #: Fields every card must carry for its runs to be checked at all.

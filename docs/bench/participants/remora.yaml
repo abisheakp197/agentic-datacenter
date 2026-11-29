@@ -29,13 +29,13 @@ capabilities:
 results:
   - card: results/remora/benchmark-v1.7/result_card.json
     agentic_datacenter: benchmark-v1.7
-    kind: self_reported
+    kind: attested               # by this project's benchmark runner, which REMORA's owner runs
     run: https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46169733964
     made: 2026-11-28
     version: 06e7a02b49563b4cbbfec1e573cde026462c3240   # dcsim-pin-2026-11-13c
   - card: results/remora/benchmark-v1.7-statements-only/result_card.json
     agentic_datacenter: benchmark-v1.7
-    kind: self_reported
+    kind: attested               # by this project's benchmark runner, which REMORA's owner runs
     run: https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183
     made: 2026-11-29
     version: 12eca26ad7753ebd1a585cab511c064c3f7871c4   # dcsim-pin-2026-11-29
@@ -48,7 +48,7 @@ findings:
       carried out steps whose proposer held no mandate. It had relied on the authority the
       host worked out for it.
     status: fixed
-    fixed_in: REMORA 12eca26 (dcsim-pin-2026-11-29, REMORA #1252), which checks the statements itself
+    fixed_in: "REMORA 12eca26 (dcsim-pin-2026-11-29, REMORA #1252), which checks the statements itself"
     disclosed: 2026-11-29
     before:
       figure: 102 of 705 and 183 of 192 steps without a mandate carried out; the release check refused 84 runs

@@ -4,6 +4,8 @@ Committed before the first reported governed run (SDD 12.1). Later changes are a
 
 ## Status on 2026-11-13
 
+> This block is as it was on 2026-11-13 and is kept unchanged. What has happened since is in the dated entries below, appended in order; the newest one holds. Today's versions and seasons are in [PUBLIC_TEST.md](PUBLIC_TEST.md).
+
 - The benchmark version is **not frozen yet**. It is frozen with `agentic-datacenter bench freeze` once the scenario library is complete (21 of 23 scenarios; `OP-12` and `AD-10` wait for the IEC 61850 package). The frozen tuple is written to `docs/bench/VERSION.json` and tagged.
 - Governed runs made so far are development runs: tests of the mechanism, labelled as such on every output. None is a result.
 - No held-out secret has been chosen. See "Independence" below.

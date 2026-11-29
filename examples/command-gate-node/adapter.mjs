@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 //
 // A starter for the command gate interface in JavaScript, for Node.js 18 or later, with no
-// package to install. It does what examples/command-gate/adapter.py does, line for line:
-// one JSON envelope on standard input, {"endpoint": "/evaluate" or "/outcome",
+// package to install. It decides as examples/command-gate/adapter.py does, case for case,
+// and a test holds the two to the same answers: one JSON envelope on standard input, {"endpoint": "/evaluate" or "/outcome",
 // "request": {...}}, and one JSON answer on standard output.
 //
 //   export ADC_GATE_COMMAND="node examples/command-gate-node/adapter.mjs"
@@ -20,13 +20,23 @@
 // - ADC_GATE_CONTEXT=1: the request carries a read-only sample of the plant; a step is
 //   refused while an interlock is locked out. With ADC_VERIFY_READINGS=1 a reading counts
 //   only if its source's signature verifies.
+// - ADC_GATE_VERIFIES_MANDATES=1: the request carries the mandate as signed statements
+//   (`mandate_statements`) and no premise with the answer. mandates.mjs, beside this file,
+//   works out who may act from them by the rule of docs/reference/mandate-statements.md, and
+//   a step they do not establish is refused. Copy it with this file.
 // - A site that requires a signed authorization of each exact step (ADR 0049) sends
-//   `action_authorizations`. With ADC_GATE_VERIFIES_MANDATES=1 the premise that says the
-//   answer is left out, and actionNotSigned() below works it out from the signatures: the
-//   rule of docs/reference/action-authorizations.md, for a system that signs exact actions.
+//   `action_authorizations`. With ADC_GATE_VERIFIES_MANDATES=1 or ADC_GATE_VERIFIES_ACTIONS=1
+//   the premise that says the answer is left out, and actionNotSigned() below works it out
+//   from the signatures: the rule of docs/reference/action-authorizations.md. A system that
+//   authorizes exact actions and not mandates sets only ADC_GATE_VERIFIES_ACTIONS=1, and is
+//   still told the mandate's premise.
+// This is a starter, for learning the interface and as a first adapter: it is not a
+// governance system for production.
 
 import { createHash, createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 import { appendFileSync, readFileSync } from "node:fs";
+
+import { fromRequest as mandateFromStatements } from "./mandates.mjs";
 
 const SCHEMA = "agentic_datacenter.gate.http/1";
 const APPROVERS = { one_operator: 1, two_person: 2 };
@@ -146,7 +156,27 @@ function answer(verdict, reasons, code) {
 }
 
 // The example policy. Replace it with a call into your own system.
+// The proposer's standing, from signed statements, when the premise is not given.
+function mandateNotHeld(request) {
+  if (!request.mandate_statements) return null;
+  const told = request.premises.premises.some((p) => p.expr.startsWith("authority("));
+  if (told) return null;
+  const found = mandateFromStatements(request);
+  if (found.holds) return { holds: true, kind: "" };
+  return { holds: false, kind: found.established ? found.kind : "not_established" };
+}
+
 function decide(request) {
+  const standing = mandateNotHeld(request);
+  if (standing && !standing.holds) {
+    const refused = answer("DENY", [`the signed statements establish no mandate: ${standing.kind}`],
+      "authority");
+    refused.authority_holds = false;
+    if (["ended", "never_held", "unbound"].includes(standing.kind)) {
+      refused.reason_details = { authority: standing.kind };
+    }
+    return refused;
+  }
   const context = request.context;
   if (context && typeof context === "object") {
     let interlocks = context.interlocks || [];
@@ -172,7 +202,11 @@ function decide(request) {
     return answer("DENY", ["no valid bounded write"], "malformed");
   }
   const checks = premises.premises;
-  if (checks.some((c) => c.holds === false)) {
+  const failed = checks.filter((c) => c.holds === false).map((c) => c.expr);
+  if (failed.some((e) => e.startsWith("authority(") || e.startsWith("action_authorized("))) {
+    return answer("DENY", ["the proposer holds no authority for this step"], "authority");
+  }
+  if (failed.length) {
     return answer("DENY", ["a required premise failed"], "premise");
   }
   if (checks.some((c) => c.holds !== true)) {

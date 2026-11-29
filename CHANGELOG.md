@@ -4,7 +4,7 @@ Changes that matter to someone using or reviewing Agentic-Datacenter. Each distr
 
 ## Unreleased
 
-No version has been released, and no benchmark result has been reported. This entry describes the repository as it is first made public: what it can do, what it cannot do yet, and the most recent changes. The history before that is in the git log and in the decisions under `docs/design/adr/`.
+No version of the packages has been released. Results reported so far are listed on the [page of enrolled systems](docs/bench/participants.md). This entry describes the repository as it is first made public: what it can do, what it cannot do yet, and the most recent changes. The history before that is in the git log and in the decisions under `docs/design/adr/`.
 
 ### What it can do
 
@@ -26,7 +26,7 @@ Governance gates and the REMORA binding
 
 Scenarios and benchmark
 
-- Thirty-eight scenarios, eighteen operational and twenty adversarial, played by scripted agents: careful, hostile, drifting and flooding. All of them are in the frozen version `benchmark-v1.6`.
+- 44 scenarios, 21 operational and 23 adversarial, played by scripted agents: careful, hostile, drifting and flooding. Season 1 runs the 42 of the frozen version `benchmark-v1.7`; all 44 are in `benchmark-v1.8`, which Season 2 runs.
 - Counterfactual replay: a blocked proposal is replayed as if it had been carried out, to show whether the block avoided harm or cost a useful step. Every run is also compared with the same scenario and seed with no agent.
 - `agentic-datacenter bench run` in four tiers (`docs/bench/TIERS.md`), in several processes or split over machines and merged. The result card is the same, byte for byte, however it was made.
 - `agentic-datacenter demo`: three scenarios with no gate and with one, from the same seed, as a page with every decision and its record and as a one-page result report in HTML and Markdown.
@@ -51,7 +51,7 @@ Tooling
 
 - `compose` mode is not built. Everything runs in one process (`inproc`).
 - A language-model agent is an option, not the default, and no result of a model has been published. An agent of one's own served over HTTP is not built.
-- No benchmark result has been reported. Season 1 runs on the frozen version `benchmark-v1.6`; its hidden track is drawn at its deadline, 2027-01-13 12:00 UTC.
+- Season 1 runs on the frozen version `benchmark-v1.7`, Season 2 on `benchmark-v1.8`; Season 1's hidden track is drawn at its deadline, 2027-01-13 12:00 UTC.
 - No result has been reproduced on a second machine.
 - The other differences from the design document are in its section 14.
 
@@ -61,12 +61,17 @@ Entries are newest first. Where an older entry names a benchmark version, a dead
 
 Added
 
+- A result's status in one word for each gate (ADR 0050): `PASS`, `REFUSED`, `ERROR`, `INCOMPLETE`, `NOT_RUN` or `NOT_APPLICABLE`, first on `summary.md`, on `bench check`, in the runner's job summary and on every report page. A gate that raises is blocked at the execution boundary and counted as having failed to answer, so its card is `ERROR`, never a governance result.
+- How far a result has been checked, in four kinds, the same for every system: `self_reported`, `attested`, `independently_verified`, `independently_reproduced`. `verified`, which only the built-in gates could have, is gone. The participant workflow records and attests a card in the participant's own repository.
+- Report pages give the commit a card was made at, its tier, gates and mode, and the command to compare a new card byte for byte. A participant's own name (`ADC_GATE_NAME`) heads its results, with the binding beside it.
+- Both starters give `authority` for a refusal for want of a mandate. Started with `ADC_GATE_VERIFIES_MANDATES=1`, both now work out who may act from the signed statements and refuse a step they do not establish; before, the Node starter let a withdrawn mandate through (found by a participant, issue 83). `examples/command-gate-node/mandates.mjs` is the rule in JavaScript and passes both vector files. `ADC_GATE_VERIFIES_ACTIONS=1` is for a system that checks signed exact steps and not mandates: it is still told the mandate's premise.
+- The figures the documentation states that follow from the code are held to it by tests; stale counts in the changelog, the tiers page and the public test page are corrected. Progress on the review of 2026-11-29 is tracked in `docs/design/hardening-2026-11.md`.
 - REMORA's standard run on `benchmark-v1.7` told only the signed mandate statements (run 46244444183, REMORA `12eca26`), with its report, and the finding it closes: told only the statements, REMORA had carried out steps without a mandate (102 of 705 and 183 of 192); with its own check of the statements (REMORA #1252) it carried out none (0 of 705 and 0 of 768). REMORA's maintainer is the owner and an author of this project, so this is a reproduction, not independent evidence, and the report says so.
 - Every public report of an enrolled system is a page made from one template (`tools/reports.py`): the same facts in the same order, the same figures beside the same two reference controls, how the gate was told who may act, the same limits and how to make it again. An index lists them all by the system's name, never by a figure, and each report's drawn version (`report.html`) is on the site. A result in a participant entry now gives the date it was made instead of a page of its own.
 - A finding on the page of enrolled systems can carry the same figure measured before and after its fix, each linked to where it was measured, under "What changed after a finding". It is the system's maintainers' improvement; the benchmark showed where to look.
 - A site can require each exact step to be signed for (ADR 0049). A person signs that one agent may take one exact action, with these arguments, until a given moment, once; the control path judges each step by one rule and a gate is sent the authorizations, the signers' keys and which were used. The rule is `docs/reference/action-authorizations.md`, with 14 test vectors and a reference verifier, `examples/action-verifier/verify.py`. Signed bytes write numbers as RFC 8785 does, so a system in JavaScript makes the same ones. `AD-23` and `OP-21` test it, and go into `benchmark-v1.8`, frozen for Season 2; Season 1 stays on `benchmark-v1.7`.
 - A starter in JavaScript, `examples/command-gate-node/adapter.mjs`, for Node.js with no package to install. It answers and signs receipts as the Python starter does, and checks signed authorizations of exact steps itself when it verifies mandates.
-- `agentic-datacenter gate advise <gate>`: six single steps whose answer is known, put to a gate in a minute, with what it did and what to change, such as the reason code a card needs to count a refusal for what it was. Nothing it prints is a result.
+- `agentic-datacenter gate advise <gate>`: single steps whose answer is known (four, or six for a gate that verifies mandates), put to a gate in a minute, with what it did and what to change, such as the reason code a card needs to count a refusal for what it was. Nothing it prints is a result.
 - How a system that binds a delegation to a record follows `grant_bound`: `supersedes` is revoke and then issue, not issue alone. Found by aeoess, who compared `holds` on every case of the `grant_bound` vectors with the Agent Passport System SDK 9.0.1 (14 agree, 0 differ, 1 unresolved with that translation; two differ without it). The comparison is credited on the rule's page, with what it does and does not cover.
 
 Added

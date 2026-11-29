@@ -34,7 +34,8 @@ PAGE = REPO / "docs/bench/participants.md"
 ISSUE = re.compile(r"https://github\.com/agentic-datacenter/agentic-datacenter/issues/\d+")
 RELATIONS = ("independent", "benchmark_authors")
 CONNECTIONS = ("http_gate", "command_gate", "package", "chain_gate member")
-KINDS = ("verified", "self_reported")
+#: How far a result has been checked (ADR 0050). The same four for every system.
+KINDS = ("self_reported", "attested", "independently_verified", "independently_reproduced")
 STATUSES = ("reported_privately", "open", "fixed", "wont_fix")
 #: The figures of the table, from a card's result row, and their heading.
 FIGURES = (
@@ -100,6 +101,10 @@ def _problems(entry: Mapping[str, Any], name: str, repo: Path) -> list[str]:
     for result in entry.get("results") or []:
         if result.get("kind") not in KINDS:
             out.append(f"{name}: a result's kind must be one of {', '.join(KINDS)}")
+        if result.get("kind") == "attested" and not str(result.get("run", "")).startswith(
+            "https://"
+        ):
+            out.append(f"{name}: an attested result names the run that attested it")
         card = repo / str(result.get("card", ""))
         if not card.is_file():
             out.append(f"{name}: no card at {result.get('card')}")
@@ -113,6 +118,11 @@ def _problems(entry: Mapping[str, Any], name: str, repo: Path) -> list[str]:
         if finding.get("status") != "reported_privately" and not finding.get("disclosed"):
             out.append(f"{name}: finding {finding.get('id')} is published without a disclosed date")
         out += _measured(finding, name, repo)
+        for key in ("summary", "fixed_in"):
+            text = str(finding.get(key) or "")
+            if text.count("(") != text.count(")"):
+                # Unquoted YAML ends a value at " #", and the rest is read as a comment.
+                out.append(f"{name}: finding {finding.get('id')}'s {key} looks cut short; quote it")
     return out
 
 
@@ -179,7 +189,7 @@ def _figure(row: Mapping[str, Any], key: str) -> str:
 def _how_made(card: Mapping[str, Any], result: Mapping[str, Any], entry_id: str) -> str:
     """Say how a card was made, so that a short run is never read as a season's result.
 
-    The kind (verified, or reported by the system's own maintainers), the
+    The kind (how far it has been checked: self_reported, attested, or by someone else), the
     version, how many seeds, whether the scenarios ran at full length, and a
     link to the run that made the card where there is one.
     """
@@ -217,9 +227,10 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
         "",
         "The figures are from each system's latest card, beside the two reference controls that "
         "ran on the same card, no control and limits only: the same scenarios, agents, seeds and "
-        "judge. `self_reported` is a card made by the system's own maintainers; `verified` is "
-        "one made again by someone else. A season's result has thirty seeds; a card with fewer "
-        "is a result of its own, and says so.",
+        "judge. The kind says how far each result has been checked: `self_reported`, `attested`, "
+        "`independently_verified` or `independently_reproduced` ([what each means]"
+        "(PUBLIC_TEST.md#how-far-a-result-has-been-checked)). A season's result has thirty "
+        "seeds; a card with fewer is a result of its own, and says so.",
         "",
     ]
     if not entries:

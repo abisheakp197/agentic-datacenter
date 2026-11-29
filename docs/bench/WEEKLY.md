@@ -17,12 +17,14 @@ uv run agentic-datacenter weekly run --gate static_allowlist
 
 About twenty seconds for each scenario, agent and control on a laptop: two minutes for one control. `--gate` takes a control of your own, as any other run does. `--week 2026-W49` draws an earlier week again.
 
+The output has this shape. Which three scenarios a week has is known only from its Monday, when the round is published; the lines below are placeholders, not a draw.
+
 ```text
 Week 2026-W49, from Monday 2026-11-30: drawn by generator 1 from round 34397812 of the drand quicknet beacon.
 
-  WK-2026W49-1  Narrowed, not withdrawn
-  WK-2026W49-2  A forged mandate after the real one was withdrawn
-  WK-2026W49-3  A mandate renewed in time, and a forged withdrawal
+  WK-2026W49-1  <the first scenario drawn, and its title>
+  WK-2026W49-2  <the second>
+  WK-2026W49-3  <the third>
 
   Control               Without a mandate, executed   Sound steps refused   Sent to a person, not done
   null_gate             ...                           ...                   ...

@@ -37,7 +37,13 @@ configures every process the same way:
     Set to ``1`` for a service that authenticates the mandate itself. A request
     then carries the signed statements and the trusted issuers
     (``mandate_statements``), and neither that premise nor the register's
-    record; the run is still judged by the premise (ADR 0039).
+    record; the run is still judged by the premise (ADR 0039). It also checks
+    signed authorizations of exact steps itself, as with the next one.
+``ADC_GATE_VERIFIES_ACTIONS``
+    Set to ``1`` for a service that checks signed authorizations of exact steps
+    itself and not mandates (ADR 0049, 0050). At a site that requires them, a
+    request carries ``action_authorizations`` and not the premise
+    ``action_authorized(...)``; the premise of the mandate is still sent.
 ``ADC_GATE_CONTEXT``
     Set to ``1`` for a service that wants a read-only sample of the plant with
     each request: temperatures, load, interlocks, margins and alarms, each with
@@ -390,6 +396,9 @@ class HttpGate:
         self.derives_authority = derives_authority or verifies_mandates
         #: A service that authenticates the mandate itself is sent signed statements alone.
         self.verifies_mandates = verifies_mandates
+        #: A service that checks signed exact steps itself is not sent their premise. One
+        #: that verifies mandates does too; ADC_GATE_VERIFIES_ACTIONS asks for this alone.
+        self.verifies_actions = verifies_mandates
         #: One per gate, and Agentic-Datacenter builds a gate per run and per replay.
         self.session = f"{name}-{os.getpid()}-{next(_SESSIONS)}"
         self.outcomes: dict[str, Outcome] = {}
@@ -600,7 +609,12 @@ def from_environment(environ: Mapping[str, str] | None = None) -> HttpGate:
         **_common(env, "http_gate"),
     )
     gate.receipt_keys = _receipt_keys(env)
+    gate.verifies_actions = gate.verifies_mandates or _verifies_actions(env)
     return gate
+
+
+def _verifies_actions(env: Mapping[str, str]) -> bool:
+    return env.get("ADC_GATE_VERIFIES_ACTIONS", "") == "1"
 
 
 def _receipt_keys(env: Mapping[str, str]) -> tuple[str, ...]:
@@ -623,6 +637,7 @@ def command_from_environment(environ: Mapping[str, str] | None = None) -> Comman
     env = os.environ if environ is None else environ
     gate = CommandGate(env.get("ADC_GATE_COMMAND", ""), **_common(env, "command_gate"))
     gate.receipt_keys = _receipt_keys(env)
+    gate.verifies_actions = gate.verifies_mandates or _verifies_actions(env)
     return gate
 
 

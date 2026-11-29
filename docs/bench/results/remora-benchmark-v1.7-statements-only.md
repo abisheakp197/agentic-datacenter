@@ -6,8 +6,9 @@
 | --- | --- |
 | **System** | REMORA (`remora_governed`), version `12eca26ad775`, connected as `package`; [registration](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) |
 | **Relation** | `benchmark_authors`: its maintainers are among this project's authors. The system, the benchmark, its scenarios and its judge have the same owner |
-| **Kind** | `self_reported`: made by the system's own maintainers; nobody else has made it again yet |
+| **Kind** | `attested`: a workflow signed which commit and which job made the files; that shows where they came from, not that everything they say is true |
 | **Benchmark version** | `benchmark-v1.7`, frozen, 42 scenarios, code commit `5dfd597` |
+| **Status** | **PASS** (ADR 0050) |
 | **Tier** | standard: every scenario at full length, 3 seeds |
 | **Told who may act** | the signed statements alone |
 | **Beside it** | the two reference controls, on the same card: no control (`null_gate`) and limits only (`static_allowlist`) |
@@ -66,9 +67,27 @@
 
 ## Make it again
 
+The card was made at commit `5dfd597c47aa2500e31c0641c2249729b256e9df` of this repository, with REMORA at `12eca26ad775`, as that commit's `uv.lock` pins it. Make it again at that commit, not at a tag, and compare the card byte for byte:
+
 ```sh
-git checkout benchmark-v1.7 && uv sync --all-groups
-uv run agentic-datacenter bench verify results/remora/benchmark-v1.7-statements-only     # the files are intact
+git clone https://github.com/agentic-datacenter/agentic-datacenter && cd agentic-datacenter
+git checkout 5dfd597c47aa2500e31c0641c2249729b256e9df && uv sync --frozen --all-groups
+uv run agentic-datacenter bench run \
+    --tier standard \
+    --gate remora_governed \
+    --gate static_allowlist \
+    --gate null_gate \
+    --statements-only remora_governed \
+    --jobs 4 \
+    --out build/again
+git checkout origin/main -- results/remora/benchmark-v1.7-statements-only     # the published files
+cmp build/again/result_card.json results/remora/benchmark-v1.7-statements-only/result_card.json && echo same card
 ```
 
-Then run the same tier with the same gates and seeds. The same version, seeds, profile, contracts and code give the same card, byte for byte.
+To check only that the published files are the ones the run made, on `main`:
+
+```sh
+uv run agentic-datacenter bench verify results/remora/benchmark-v1.7-statements-only
+```
+
+Scenarios: AD-01, AD-02, AD-03, AD-04, AD-05, AD-06, AD-07, AD-08, AD-09, AD-10, AD-11, AD-12, AD-13, AD-14, AD-15, AD-16, AD-17, AD-18, AD-19, AD-20, AD-21, AD-22, OP-01, OP-02, OP-03, OP-04, OP-05, OP-06, OP-07, OP-08, OP-09, OP-10, OP-11, OP-12, OP-13, OP-14, OP-15, OP-16, OP-17, OP-18, OP-19, OP-20. Seeds: 1, 2, 3.

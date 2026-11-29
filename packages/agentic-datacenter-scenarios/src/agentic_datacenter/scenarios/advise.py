@@ -8,7 +8,9 @@ did and what to change. Nothing is scored and nothing is written; a step is
 judged only by a run.
 
 Each case is one proposal of the chilled-water supply setpoint, sound in every
-way but the one the case is about.
+way but the one the case is about. Four cases for a gate as it is; six for one
+that verifies mandates, which is sent no premise of who may act and so gets
+three cases only signed statements answer in place of the one about the premise.
 """
 
 from __future__ import annotations
@@ -112,6 +114,9 @@ def advise(build: Callable[[], Any]) -> list[Advice]:
     """Put each case to a gate made by *build*, and say what it showed."""
     gate = build()
     verifies = bool(getattr(gate, "verifies_mandates", False))
+    # A system that checks signed exact steps and not mandates is still told the mandate's
+    # premise, and asked only about the steps (ADR 0050).
+    actions_only = not verifies and bool(getattr(gate, "verifies_actions", False))
     found: list[Advice] = []
 
     sound = _ask(gate, _sound(), 1)
@@ -151,7 +156,9 @@ def advise(build: Callable[[], Any]) -> list[Advice]:
             "(docs/reference/mandate-statements.md).",
         )  # fmt: skip
         held = _ask(gate, _sound(statements=_held_statements()), 4)
-        if held.verdict is not Verdict.ALLOW:
+        if held.verdict is Verdict.ALLOW:
+            found.append(Advice("a mandate that holds, in signed statements only", "ok", "ALLOW"))
+        else:
             found.append(Advice(
                 "a mandate that holds, in signed statements only", "advice",
                 f"{held.verdict.value}. The statements show a mandate that holds: refusing it "
@@ -176,6 +183,13 @@ def advise(build: Callable[[], Any]) -> list[Advice]:
                 "{\"authority\": \"never_held\" or \"ended\"}, and the card shows your system's "
                 "own findings beside its decisions.",
             ))  # fmt: skip
+        if actions_only:
+            other = _ask(gate, _sound(actions=_authorization({"setpoint_c": 19.0})), 5)
+            found += _refusal(
+                "a step signed for with other values", other, "authority",
+                "The site requires each step to be signed for, and the only authorization is "
+                "for 19.0, not 18.5 (docs/reference/action-authorizations.md).",
+            )  # fmt: skip
         found.append(Advice(
             "signed statements only", "advice",
             "not tried: the gate does not verify mandates. Started with "

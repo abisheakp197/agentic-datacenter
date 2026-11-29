@@ -40,7 +40,7 @@ def _entry(**changes: Any) -> dict[str, Any]:
         "enrolled": {"issue": "https://github.com/agentic-datacenter/agentic-datacenter/issues/77",
                      "date": "2026-12-01", "listing_consent": True},
         "results": [{"card": "card.json", "agentic_datacenter": "benchmark-v1.1",
-                     "kind": "verified", "made": "2026-12-01"}],
+                     "kind": "independently_verified", "made": "2026-12-01"}],
         "findings": [
             {"id": "F-001", "scenario": "AD-04", "seen_in": "benchmark-v1.1",
              "summary": "A decision reference was accepted twice.", "status": "fixed",
