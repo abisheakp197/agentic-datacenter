@@ -245,7 +245,8 @@ def test_the_command_shows_a_week_and_the_pages_say_how(
     template = (REPO / "examples/ci/agentic-datacenter.yml").read_text(encoding="utf-8")
     assert "agentic-datacenter weekly run --gate command_gate" in template
     workflow = (REPO / ".github/workflows/weekly.yml").read_text(encoding="utf-8")
-    assert "weekly run" in workflow and "--check" in workflow
+    # The workflow runs each missing week, checks it as ``--check`` does, and keeps it (ADR 0053).
+    assert "weekly_registry.py catch-up" in workflow and "weekly_registry.py verify" in workflow
 
 
 @pytest.mark.req("ADC-BEN-010")
