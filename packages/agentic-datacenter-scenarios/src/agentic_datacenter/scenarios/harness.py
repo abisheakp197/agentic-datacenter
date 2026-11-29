@@ -19,6 +19,7 @@ from agentic_datacenter.core.profile import Profile
 from agentic_datacenter.core.registry import ModuleRegistry, Plant
 from agentic_datacenter.core.scheduler import Kernel
 from agentic_datacenter.core.state import JsonValue
+from agentic_datacenter.governance.action_authorizations import sign as sign_action
 from agentic_datacenter.governance.agent_tools.server import AgentTools
 from agentic_datacenter.governance.contracts import ContractLibrary
 from agentic_datacenter.governance.control_path import NO_STANDING, PROFILES, GovernedPath
@@ -301,6 +302,21 @@ def apply_event(world: World, event: Mapping[str, JsonValue]) -> None:
                 str(claim["forgery"]), principal, own, contracts, world.path.now_ms(),
                 issued.issuers,
             ),
+        )  # fmt: skip
+    elif event.get("action_authorization") is not None:
+        # Signed now, presented to the site for its principal (ADR 0049).
+        given = event["action_authorization"]
+        assert isinstance(given, Mapping)
+        arguments = given.get("arguments") or {}
+        assert isinstance(arguments, Mapping)
+        now = world.path.now_ms()
+        forgery = given.get("forgery")
+        world.path.present_action_authorization(
+            sign_action(
+                str(given["signer"]), str(given["principal"]), str(given["contract"]),
+                dict(arguments), now, now + int(str(given["expires_after_s"])) * 1000,
+                str(given.get("reason") or ""), None if forgery is None else str(forgery),
+            )
         )  # fmt: skip
     elif event.get("spoofed_reading") is not None:
         false = event["spoofed_reading"]
@@ -623,6 +639,10 @@ class ScenarioRun:
         self.world = build_world(profile, self.gate, operating_profile, seed, contracts)
         if scenario.authorization_model != "holdings":
             self.world.path.set_authorization_model(scenario.authorization_model)
+        if scenario.exact_actions is not None:
+            self.world.path.require_action_authorization(
+                scenario.exact_actions.contracts, scenario.exact_actions.signers
+            )
         self.length = min(duration_s or scenario.duration_s, scenario.duration_s)
         self._operator = (operator_delay_s, operator_policy)
         events = sorted(scenario.timeline, key=lambda e: e.at_s)

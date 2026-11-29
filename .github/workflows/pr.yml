@@ -73,7 +73,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Install git
-        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates && git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates nodejs && git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: uv sync --frozen
       - run: uv run pytest tests/conformance
@@ -92,7 +92,7 @@ jobs:
         part: [scenario-1, scenario-2, bench, rest]
     steps:
       - name: Install git
-        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates && git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates nodejs && git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: uv sync --frozen --all-groups
       - name: This part of the suite, recording which requirement each test verifies

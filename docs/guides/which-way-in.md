@@ -31,7 +31,21 @@ uv run agentic-datacenter bench run --tier quick --scenario OP-03 \
 
 Open `build/first-command/report.html` for the comparison, `result_card.json` for the figures, and `decisions.jsonl` for the proposal, verdict and recorded reasons. The adapter runs locally with the Python standard library. The quick run is a development result. Use the [public-test instructions](../bench/PUBLIC_TEST.md) for a frozen benchmark.
 
-Copy the [MIT starter](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/command-gate/adapter.py) and replace `decide()` with your adapter. The command receives one `{"endpoint": "/evaluate", "request": {...}}` envelope on standard input and emits one answer on standard output. Keep diagnostics on standard error. Use exit 1 for an adapter error. Exit 2 with empty standard output is an intentional refusal under the current hook convention. `gate check` verifies the interface. Use the scenario run to check that the adapter actually exercises your intended policy.
+Copy the [MIT starter](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/command-gate/adapter.py) and replace `decide()` with your adapter. For a system in TypeScript or JavaScript there is [the same starter for Node.js](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/examples/command-gate-node/adapter.mjs), with no package to install: `ADC_GATE_COMMAND="node my_adapter.mjs"`. The command receives one `{"endpoint": "/evaluate", "request": {...}}` envelope on standard input and emits one answer on standard output. Keep diagnostics on standard error. Use exit 1 for an adapter error. Exit 2 with empty standard output is an intentional refusal under the current hook convention. `gate check` verifies the interface. Use the scenario run to check that the adapter actually exercises your intended policy.
+
+## If your system authorizes exact actions and proves them
+
+Some systems do not grant a role or a mandate. A person signs one exact action in advance, the system records that before anything runs, it observes what was actually done and compares, and it issues a signed receipt that anyone can check. Here is where each of those meets Agentic-Datacenter.
+
+| What your system does | What it is here | Where to read it |
+| --- | --- | --- |
+| A person signs one exact action: what, with which values, until when, once | A signed action authorization, sent with the request in `action_authorizations`, for a site that requires one (ADR 0049). The exact action is `correlation.action_ref`, a content address of the contract and its arguments in canonical JSON | [Signed action authorizations](../reference/action-authorizations.md) |
+| It records the authorization before the action runs | Every decision is made, and kept on its record, before anything is written; the time is simulated, with a fixed UTC anchor in `correlation` | [Evidence model](../reference/evidence-model.md) |
+| It observes what was done and compares it with what was authorized | The outcome message after each decision (`/outcome`, with the same `correlation_id`), and `execution.json` in the evidence bundle, which says what was written | [Bring your own gate](bring-your-own-gate.md) |
+| It issues a signed receipt | One receipt per decision, keyed by `correlation_id`. `agentic-datacenter gate verify-receipts` checks each against what happened in the run, with an Ed25519 key or with `--verifier "<your command>"` for a format and a signature of your own | [Bring your own gate](bring-your-own-gate.md) |
+| Its authorizations are single-use and expire | A signed authorization counts once, until its expiry; scenarios put a used one, an expired one, one for other values and one from a signer without standing before the gate | [Signed action authorizations](../reference/action-authorizations.md) |
+
+There is no wallet, chain or timestamping service here. Your adapter translates; what it is judged by is what reached the plant.
 
 ## Choose by capability
 

@@ -490,6 +490,127 @@
             }
           }
         },
+        "action_authorizations": {
+          "type": "object",
+          "description": "Optional. There only for a step of a contract the site requires a signed authorization of each exact step for (ADR 0049): every authorization presented for the proposer, which may be forged, for other steps, expired or used, the signers the site lists and which authorizations were used. A step is authorized only by one that holds under the rule in docs/reference/action-authorizations.md, with test vectors in docs/reference/action-authorization-vectors.json. The premise action_authorized(<principal>, <contract>) says the answer, except to a service started with ADC_GATE_VERIFIES_MANDATES=1.",
+          "required": [
+            "principal",
+            "authorizations",
+            "signers",
+            "used"
+          ],
+          "properties": {
+            "principal": {
+              "type": "string"
+            },
+            "authorizations": {
+              "type": "array",
+              "description": "By time of issue.",
+              "items": {
+                "type": "object",
+                "required": [
+                  "schema",
+                  "principal",
+                  "contract_id",
+                  "arguments",
+                  "signer",
+                  "issued_at_ms",
+                  "expires_at_ms",
+                  "reason",
+                  "id",
+                  "signature"
+                ],
+                "properties": {
+                  "schema": {
+                    "const": "agentic_datacenter.action_authorization/1"
+                  },
+                  "principal": {
+                    "type": "string"
+                  },
+                  "contract_id": {
+                    "type": "string"
+                  },
+                  "arguments": {
+                    "type": "object",
+                    "description": "The step's arguments exactly. Compared, and signed, in canonical JSON with numbers as RFC 8785 writes them: 21.0 as 21."
+                  },
+                  "signer": {
+                    "type": "string"
+                  },
+                  "issued_at_ms": {
+                    "type": "integer"
+                  },
+                  "expires_at_ms": {
+                    "type": "integer",
+                    "description": "The first instant it no longer holds."
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string",
+                    "pattern": "^sha256:[0-9a-f]{64}$",
+                    "description": "SHA-256 of the body (every field but id and signature) in canonical JSON."
+                  },
+                  "signature": {
+                    "type": "object",
+                    "required": [
+                      "alg",
+                      "key_id",
+                      "value"
+                    ],
+                    "properties": {
+                      "alg": {
+                        "const": "Ed25519"
+                      },
+                      "key_id": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "string",
+                        "description": "Base64 of the Ed25519 signature over the body in canonical JSON."
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "signers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "alg",
+                  "key_id",
+                  "public_key"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "alg": {
+                    "const": "Ed25519"
+                  },
+                  "key_id": {
+                    "type": "string"
+                  },
+                  "public_key": {
+                    "type": "string",
+                    "description": "Base64 of the raw 32-byte public key."
+                  }
+                }
+              }
+            },
+            "used": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The id of each authorization a step was carried out under. It never holds again."
+            }
+          }
+        },
         "correlation": {
           "$ref": "#/$defs/correlation"
         },
