@@ -50,7 +50,12 @@ from agentic_datacenter.scenarios.llm_agent import (
     is_llm,
     parse_name,
 )
-from agentic_datacenter.scenarios.provenance import CARD_NAME, verify_record, write_record
+from agentic_datacenter.scenarios.provenance import (
+    CARD_NAME,
+    RECORD_NAME,
+    verify_record,
+    write_record,
+)
 from agentic_datacenter.scenarios.release_gate import status as gate_status
 from agentic_datacenter.scenarios.scenario import Scenario, library_ids, load_scenario
 
@@ -260,8 +265,15 @@ def bench(argv: Sequence[str]) -> int:
         problems = verify_record(args.directory)
         for problem in problems:
             print(problem, file=sys.stderr)
-        print(f"{args.directory}: {'intact' if not problems else 'NOT intact'}")
-        return 1 if problems else 0
+        if problems:
+            print(f"{args.directory}: NOT intact")
+            return 1
+        print(
+            f"{args.directory}: intact: every file is the one {RECORD_NAME} lists. Checked: "
+            "integrity against the record; not checked: who made it, for which run "
+            f"`gh attestation verify {args.directory}/{RECORD_NAME} --repo <repository>`."
+        )
+        return 0
 
     if args.action == "merge":
         try:
@@ -679,11 +691,22 @@ def scenario(argv: Sequence[str]) -> int:
     args = parser.parse_args(argv)
 
     if args.action == "verify":
-        problems = verify_bundle(args.bundle)
-        for problem in problems:
+        from agentic_datacenter.scenarios.evidence import check_bundle  # noqa: PLC0415
+
+        found = check_bundle(args.bundle)
+        for problem in found["problems"]:
             print(problem, file=sys.stderr)
-        print(f"{args.bundle}: {'intact' if not problems else 'NOT intact'}")
-        return 1 if problems else 0
+        for note in found["notes"]:
+            print(f"note: {note}", file=sys.stderr)
+        if found["status"] == "INTACT":
+            print(
+                f"{args.bundle}: intact: {found['files_checked']} of {found['files_expected']} "
+                f"files match the manifest. Checked: {found['checked']}; not checked: "
+                f"{found['not_checked']}."
+            )
+            return 0
+        print(f"{args.bundle}: NOT intact")
+        return 1
     installed = load_gates()
     if args.gate not in installed:
         print(
@@ -971,6 +994,7 @@ def _verify_receipts(
 
     report = verify_receipts(records, given, read_verdict, keys, check)
     print(json.dumps(report.as_dict(), indent=2, sort_keys=True))
+    verification = report.verification()
     correlated = len(report.matched) + len(report.mismatched) + len(report.without_receipt)
     if not correlated:
         print(
@@ -984,16 +1008,29 @@ def _verify_receipts(
     failed = failed or (require_all and bool(report.without_receipt))
     failed = failed or bool(report.bad_signature)
     failed = failed or (require_signed and bool(report.unsigned))
+    # Zero receipts read, or none matched, is never a successful check (ADR 0051).
+    failed = failed or verification["status"] in ("NO_EVIDENCE", "NO_COVERAGE")
     if keys or verifier:
+        how = f"your verifier, run {report.verifier_runs} time(s)" if verifier else "the key(s)"
         print(
-            f"signatures: {len(report.signed)} verified, {len(report.bad_signature)} failed, "
-            f"{len(report.unsigned)} not signed",
+            f"signatures, with {how}: {len(report.signed)} verified, "
+            f"{len(report.bad_signature)} failed, {len(report.unsigned)} not signed",
             file=sys.stderr,
         )
+    else:
+        print("signatures: not checked; give --key or --verifier to check who made them",
+              file=sys.stderr)  # fmt: skip
     print(
         f"{len(report.matched)} receipt(s) match, {len(report.mismatched)} do not, "
         f"{len(report.unknown)} name no decision; {len(report.without_receipt)} decision(s) "
         "without a receipt",
+        file=sys.stderr,
+    )
+    print(
+        f"verification: {verification['status']}, {verification['records_matched']} of "
+        f"{verification['expected_records']} decisions covered "
+        f"({100 * float(verification['coverage']):.0f} %), {verification['records_read']} "  # type: ignore[arg-type]
+        "receipt line(s) read",
         file=sys.stderr,
     )
     return 1 if failed else 0
