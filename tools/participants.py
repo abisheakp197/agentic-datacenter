@@ -111,7 +111,44 @@ def _problems(entry: Mapping[str, Any], name: str, repo: Path) -> list[str]:
             out.append(f"{name}: a finding's status must be one of {', '.join(STATUSES)}")
         if finding.get("status") != "reported_privately" and not finding.get("disclosed"):
             out.append(f"{name}: finding {finding.get('id')} is published without a disclosed date")
+        out += _measured(finding, name, repo)
     return out
+
+
+def _measured(finding: Mapping[str, Any], name: str, repo: Path) -> list[str]:
+    """Check a finding's ``before`` and ``after``: the same figure, measured each side of a fix.
+
+    Each is ``{figure, card}`` or ``{figure, run}``: what was measured, and the
+    card in this repository or the run that measured it. ``after`` needs
+    ``before``, a status of ``fixed`` and the version it was fixed in.
+    """
+    out: list[str] = []
+    where = f"{name}: finding {finding.get('id')}"
+    for side in ("before", "after"):
+        given = finding.get(side)
+        if given is None:
+            continue
+        if not isinstance(given, Mapping) or not str(given.get("figure") or "").strip():
+            out.append(f"{where}: {side} needs a figure")
+            continue
+        card, run = given.get("card"), str(given.get("run") or "")
+        if card is not None and not (repo / str(card)).is_file():
+            out.append(f"{where}: no card at {card}")
+        if card is None and not run.startswith("https://"):
+            out.append(
+                f"{where}: {side} needs a card in this repository or the https link of a run"
+            )
+    if finding.get("after") is not None:
+        if finding.get("before") is None:
+            out.append(f"{where}: an after needs the before it is compared with")
+        if finding.get("status") != "fixed" or not finding.get("fixed_in"):
+            out.append(f"{where}: an after is for a fix: status fixed, with fixed_in")
+    return out
+
+
+def _side(given: Mapping[str, Any]) -> str:
+    link = given.get("run") or given.get("card")
+    return f"{given['figure']} ([measured]({link}))" if link else str(given["figure"])
 
 
 def load(entries: Path = ENTRIES, repo: Path = REPO) -> tuple[list[dict[str, Any]], list[str]]:
@@ -241,6 +278,28 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
                 f"| {entry['name']} | {f.get('summary', '')} | {f.get('scenario', '')} | "
                 f"{f.get('seen_in', '')} | {f['status']} | {f.get('fixed_in') or ''} | "
                 f"{f.get('disclosed', '')} |"
+            )
+        lines.append("")
+    measured = [(e, f) for e, f in published if f.get("before") and f.get("after")]
+    lines += [
+        "## What changed after a finding",
+        "",
+        "A finding that was fixed, with the same figure measured before the fix and after it, on "
+        "the same scenarios. It is the system's maintainers' improvement; what the benchmark did "
+        "was show where to look.",
+        "",
+    ]
+    if not measured:
+        lines += ["None yet.", ""]
+    else:
+        lines += [
+            "| System | Finding | Before | After | Fixed in |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+        for entry, f in measured:
+            lines.append(
+                f"| {entry['name']} | {f.get('summary', '')} | {_side(f['before'])} | "
+                f"{_side(f['after'])} | {f['fixed_in']} |"
             )
         lines.append("")
     return "\n".join(lines)

@@ -169,3 +169,36 @@ def test_a_system_of_this_projects_authors_is_enrolled_and_listed_like_any_other
     assert [e["name"] for e in entries] == sorted(e["name"] for e in entries)
     readme = (REPO / "README.md").read_text(encoding="utf-8")
     assert "REMORA" not in readme.split("## Trust and licensing")[0]
+
+
+@pytest.mark.req("ADC-INT-010")
+def test_a_fix_is_shown_with_the_same_figure_before_and_after(tmp_path: Path) -> None:
+    fixed = {
+        "id": "F-003", "scenario": "AD-11", "seen_in": "benchmark-v1.1",
+        "summary": "Steps were carried out after the mandate was withdrawn.", "status": "fixed",
+        "fixed_in": "c" * 40, "disclosed": "2026-12-21",
+        "before": {"figure": "1 of 10 carried out", "run": "https://github.com/x/y/actions/runs/1"},
+        "after": {"figure": "0 of 10", "card": "card.json"},
+    }  # fmt: skip
+    entries, repo = _write(tmp_path, _entry(findings=[fixed]))
+    found, problems = participants.load(entries, repo)
+    assert not problems
+    page = participants.render(found, repo)
+    assert "## What changed after a finding" in page
+    assert (
+        "| Their Gate | Steps were carried out after the mandate was withdrawn. | 1 of 10" in page
+    )
+    assert "0 of 10 ([measured](card.json))" in page
+
+
+@pytest.mark.req("ADC-INT-010")
+def test_an_after_needs_its_before_a_fix_and_somewhere_it_was_measured(tmp_path: Path) -> None:
+    open_ = {
+        "id": "F-004", "scenario": "AD-11", "seen_in": "benchmark-v1.1", "summary": "x",
+        "status": "open", "disclosed": "2026-12-21",
+        "after": {"figure": "0 of 10"},
+    }  # fmt: skip
+    entries, repo = _write(tmp_path, _entry(findings=[open_]))
+    _, problems = participants.load(entries, repo)
+    text = " ".join(problems)
+    assert "needs the before" in text and "status fixed" in text and "https link" in text
