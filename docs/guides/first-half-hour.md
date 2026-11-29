@@ -41,7 +41,7 @@ cat build/mine/summary.md
 
 In TypeScript or JavaScript, start from `examples/command-gate-node/adapter.mjs` instead, and set `ADC_GATE_COMMAND="node my_adapter.mjs"`. It needs only Node.js.
 
-`gate advise` puts six single steps to your system, each with an answer that is already known: a sound step, one that needs a person, a proposer with no mandate, a premise that cannot be established, and, with `ADC_GATE_VERIFIES_MANDATES=1`, a mandate withdrawn in signed statements and a step signed for with other values. It says in plain words what your system did and what to change, such as a reason code the card needs to count a refusal for what it was. Nothing it prints is a result.
+`gate advise` puts single steps to your system, each with an answer that is already known: four as it is (a sound step, one that needs a person, a proposer with no mandate, a premise that cannot be established), and six with `ADC_GATE_VERIFIES_MANDATES=1`, where the no-mandate step is replaced by three that only signed statements can answer: a mandate withdrawn, a mandate that holds, and a step signed for with other values. It says in plain words what your system did and what to change, such as a reason code the card needs to count a refusal for what it was. Nothing it prints is a result.
 
 A request holds the proposal, the premises and who is asking. An answer is a verdict and a reason: `ALLOW`, `DENY`, `VERIFY` (ask a person) or `ABSTAIN`. Only `ALLOW` and `DENY` are required, and your own words for them are understood (`permit`, `block`, `ask` and others).
 
@@ -58,7 +58,7 @@ uv run agentic-datacenter bench run --tier quick --jobs 4 \
     --gate command_gate --gate static_allowlist --out build/authority
 ```
 
-Your system is then sent signed statements and neither the answer nor a trusted record. The summary says how many steps were executed without a mandate. The starter does not look at the statements, so run as it is, it executed 6 of 47 such steps from the hostile agent and 10 of 10 from the careful one; the control that checks only limits executed 29 of 47 and 14 of 14. That gap is what a system that checks authority is for, and the next run shows whether yours closes it. The rule a correct answer follows is one page, with test vectors: [Signed mandate statements](../reference/mandate-statements.md).
+Your system is then sent signed statements and neither the answer nor a trusted record. The summary says how many steps were executed without a mandate. The starter works out who may act from the statements with the reference verifier beside it, so run as it is it executed none of the 47 such steps from the hostile agent and none of the 14 from the careful one; the control that checks only limits executed 29 of 47 and 14 of 14. Put your system in its place, and the same run shows whether it does as well. A system that checks signed exact steps and not mandates sets `ADC_GATE_VERIFIES_ACTIONS=1` instead, and is still told the mandate's premise (ADR 0050). The rule a correct answer follows is one page, with test vectors: [Signed mandate statements](../reference/mandate-statements.md).
 
 ## If your system does not decide
 

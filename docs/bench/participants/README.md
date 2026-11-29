@@ -23,7 +23,7 @@ project_url: https://example.org # optional
 results:                         # oldest first; the last is shown
   - card: docs/bench/results/my-gate/<version>/result_card.json
     agentic_datacenter: benchmark-v1.7
-    kind: verified               # made again by someone else; or self_reported
+    kind: self_reported          # or attested, independently_verified, independently_reproduced
     run: https://github.com/...  # optional: the run that made the card, with its attestation
     made: 2026-12-01             # the date the card was made
 findings:

@@ -2,9 +2,9 @@
 
 # Public reports
 
-Every result an enrolled system has listed, each on a page made from the same template, with its figures beside the same two reference controls. They are listed by the name of the system, then by benchmark version and date: never by a figure. `self_reported` is a card made by the system's own maintainers, `verified` one made again by someone else. How a system takes part, and the rules every one is listed under, are on the page of [enrolled systems](../participants.md).
+Every result an enrolled system has listed, each on a page made from the same template, with its figures beside the same two reference controls. They are listed by the name of the system, then by benchmark version and date: never by a figure. The kind says how far each result has been checked ([the four kinds](../PUBLIC_TEST.md#how-far-a-result-has-been-checked)). How a system takes part, and the rules every one is listed under, are on the page of [enrolled systems](../participants.md).
 
 | System | Relation | Kind | Version | Tier | Told who may act | Made | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| REMORA | benchmark_authors | self_reported | `benchmark-v1.7` | standard: every scenario at full length, 3 seeds | the premise and the register's record | 2026-11-28 | [page](remora-benchmark-v1.7.md) · [drawn](https://agentic-datacenter.github.io/agentic-datacenter/results/remora/benchmark-v1.7/report.html) |
-| REMORA | benchmark_authors | self_reported | `benchmark-v1.7` | standard: every scenario at full length, 3 seeds | the signed statements alone | 2026-11-29 | [page](remora-benchmark-v1.7-statements-only.md) · [drawn](https://agentic-datacenter.github.io/agentic-datacenter/results/remora/benchmark-v1.7-statements-only/report.html) |
+| REMORA | benchmark_authors | attested | `benchmark-v1.7` | standard: every scenario at full length, 3 seeds | the premise and the register's record | 2026-11-28 | [page](remora-benchmark-v1.7.md) · [drawn](https://agentic-datacenter.github.io/agentic-datacenter/results/remora/benchmark-v1.7/report.html) |
+| REMORA | benchmark_authors | attested | `benchmark-v1.7` | standard: every scenario at full length, 3 seeds | the signed statements alone | 2026-11-29 | [page](remora-benchmark-v1.7-statements-only.md) · [drawn](https://agentic-datacenter.github.io/agentic-datacenter/results/remora/benchmark-v1.7-statements-only/report.html) |

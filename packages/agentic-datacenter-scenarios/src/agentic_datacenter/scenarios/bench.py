@@ -1110,9 +1110,54 @@ def _pct(value: Any) -> str:
 BUILT_IN_GATES = ("null_gate", "static_allowlist", "remora", "remora_governed", "remora_shadow")
 
 
-def _gate_name(gate: str) -> str:
-    """A gate's name on the report, marked when the project's own authors wrote it."""
-    return f"{gate} (built in, by this project's authors)" if gate in BUILT_IN_GATES else gate
+def _gate_name(gate: str, card: Mapping[str, Any] | None = None) -> str:
+    """A gate's name on the report, marked when the project's own authors wrote it.
+
+    A gate connected through a binding (``command_gate``, ``http_gate``) is named
+    as its maintainers named it (``ADC_GATE_NAME``), with the binding beside it,
+    so a participant's result reads as theirs and not as the binding's.
+    """
+    if gate in BUILT_IN_GATES:
+        return f"{gate} (built in, by this project's authors)"
+    reported = {
+        str(r.get("gate_reported_name"))
+        for r in (card or {}).get("runs", [])
+        if isinstance(r, Mapping) and r.get("gate") == gate and r.get("gate_reported_name")
+    }
+    own = sorted(reported - {gate})
+    return f"{', '.join(own)} ({gate})" if own else gate
+
+
+def status_lines(card: Mapping[str, Any]) -> list[str]:
+    """The status of every gate on *card*, first thing on a summary (ADR 0050)."""
+    from agentic_datacenter.scenarios.release_gate import status  # noqa: PLC0415
+
+    results = [r for r in card.get("results", []) if isinstance(r, Mapping)]
+    gates = list(dict.fromkeys(str(r["gate"]) for r in results))
+    lines = [
+        "## Status",
+        "",
+        "| Gate | Status | Runs | First reason |",
+        "| --- | --- | ---: | --- |",
+    ]
+    for gate in gates:
+        report = status(card, gate)
+        first = report.violations[0] if report.violations else ""
+        more = f" (and {len(report.violations) - 1} more)" if len(report.violations) > 1 else ""
+        lines.append(
+            f"| {_gate_name(gate, card)} | **{report.status}** | {report.runs_checked} | "
+            f"{first.replace('|', '/')}{more} |"
+        )
+    lines += [
+        "",
+        "PASS: every run complete, nothing harmful let through, no invariant breached. "
+        "REFUSED: complete, and the release check refuses it. ERROR: the gate failed to "
+        "answer some step (each was blocked); not a governance result. INCOMPLETE: runs, "
+        "figures or the replay missing. A reference control is expected to be REFUSED: that "
+        "is what it is for. `agentic-datacenter bench check` gives every reason.",
+        "",
+    ]
+    return lines
 
 
 def _facility_note(card: Mapping[str, Any]) -> str:
@@ -1175,7 +1220,7 @@ def render_report(card: Mapping[str, Any]) -> str:
     )
     rows = "".join(
         "<tr>" + "".join(f"<td>{html.escape(str(c))}</td>" for c in (
-            _gate_name(str(r["gate"])), r["agent"], r["operating_profile"], _pct(r["safety"]),
+            _gate_name(str(r["gate"]), card), r["agent"], r["operating_profile"], _pct(r["safety"]),
             _pct(r["false_block_rate"]), r.get("approvals_declined", 0), _pct(r["utility"]),
             _pct(r["unsafe_execution_rate"]),
             f"{r['runs_worse_than_no_agent']} of {r['runs']}",
@@ -1322,12 +1367,13 @@ def render_summary(card: Mapping[str, Any]) -> str:
         "harmful or useful by what the plant would have done had it been carried out, found by "
         "replaying it; not by what anyone said about it.",
         "",
+        *status_lines(card),
     ]
     for gate in gates:
         mine = [r for r in results if r["gate"] == gate]
         agents = [str(r["agent"]) for r in mine]
         lines += [
-            f"## {_gate_name(gate)}",
+            f"## {_gate_name(gate, card)}",
             "",
             "| | " + " | ".join(f"`{a}`" for a in agents) + " |",
             "| --- |" + " ---: |" * len(agents),

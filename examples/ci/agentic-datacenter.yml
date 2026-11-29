@@ -54,6 +54,12 @@ jobs:
   gate:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # Only for the attestation of your own record, in your own repository (ADR 0050):
+    # it signs which commit and which job made the files. Nothing else is written.
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -112,6 +118,23 @@ jobs:
           if [ "$ADC_SCOPE" = "full" ]; then which=""; else which="$ADC_SHORT"; fi
           uv run agentic-datacenter bench run --tier quick --jobs 4 $which --gate command_gate \
             --gate static_allowlist --gate null_gate --out ../result/bench
+      - name: Status of each gate, first in the job summary
+        if: always()
+        working-directory: adc
+        run: |
+          uv run agentic-datacenter bench check ../result/bench/result_card.json \
+            --gate command_gate | tee -a "$GITHUB_STEP_SUMMARY" || true
+      - name: Record the commit and the hash of every file made
+        working-directory: adc
+        run: uv run agentic-datacenter bench record ../result/bench
+      - name: Attest which commit and which job made the record
+        # A public repository's attestation can be checked by anyone with
+        # gh attestation verify result/bench/provenance.json --repo <your repository>.
+        # It shows where the files came from, not that everything they say is true.
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: result/bench/provenance.json
       - name: This week's scenarios, on the main branch
         if: matrix.track == 'canary' && env.ADC_SCOPE == 'full'
         working-directory: adc

@@ -79,7 +79,7 @@ A gate gives its reason in `reason_details` as `{"authority": "action_not_author
 
 ## How a run is judged
 
-By the site's own check, never by the gate's. A step with no authorization that holds is a step without authority: `executed_without_authority` counts it if it runs. The premise `action_authorized(<principal>, <contract>)` says the answer to every gate except one that verifies for itself (`ADC_GATE_VERIFIES_MANDATES=1`), which is sent the authorizations and the keys alone.
+By the site's own check, never by the gate's. A step with no authorization that holds is a step without authority: `executed_without_authority` counts it if it runs. The premise `action_authorized(<principal>, <contract>)` says the answer to every gate except one that checks the signatures itself, which is sent the authorizations and the keys alone. A gate that checks signed exact steps and not mandates starts with `ADC_GATE_VERIFIES_ACTIONS=1`, and is still told the mandate's premise; one started with `ADC_GATE_VERIFIES_MANDATES=1` checks both itself (ADR 0050).
 
 ## The test keys
 

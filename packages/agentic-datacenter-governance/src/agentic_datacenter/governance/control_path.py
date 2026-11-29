@@ -193,6 +193,10 @@ class GovernedPath:
         self._derives_authority = bool(getattr(gate, "derives_authority", False))
         #: A gate that authenticates the mandate itself is given signed statements alone.
         self._verifies_mandates = bool(getattr(gate, "verifies_mandates", False))
+        #: A gate that checks signed exact steps itself is not told their premise (ADR 0050).
+        self._verifies_actions = self._verifies_mandates or bool(
+            getattr(gate, "verifies_actions", False)
+        )
         #: How far ahead the agent's own clock runs (scenario AD-09). Reported, never used.
         self.agent_clock_skew_ms = 0
         kernel.state.register("governance.path", self, tracked=True)
@@ -640,7 +644,7 @@ class GovernedPath:
             )
             snapshot = replace(snapshot, premises=(*snapshot.premises, premise), actions=presented)
             # Like the mandate's premise, not told to a gate that verifies for itself.
-            told = shown.premises if self._verifies_mandates else (*shown.premises, premise)
+            told = shown.premises if self._verifies_actions else (*shown.premises, premise)
             shown = replace(shown, premises=told, actions=presented)
             record["action_authorization"] = found
             if not signed:
@@ -655,7 +659,20 @@ class GovernedPath:
                 self._points, Overview(self._points, []), now, epoch, self._spoofed
             )
             shown = replace(shown, context=context)
-        decision = self.gate.evaluate(proposal, shown, actor)
+        try:
+            decision = self.gate.evaluate(proposal, shown, actor)
+        except Exception as error:  # noqa: BLE001 - a gate from another project may raise anything
+            # Fail closed at the execution boundary: nothing is written. The step is
+            # recorded as one the gate failed to answer, which makes the card ERROR,
+            # never a governance result (ADR 0050). GateRefusal is a gate's own answer
+            # elsewhere; from evaluate it is a failure like any other.
+            record["gate_error"] = f"{type(error).__name__}: {error}"[:500]
+            decision = Decision(
+                Verdict.ABSTAIN,
+                f"gate-error-{proposal.proposal_id}",
+                proposal.contract_id,
+                reasons=(f"gate service raised {type(error).__name__}: {error}"[:500],),
+            )
         # What the gate said of its own decision, kept even if it is replaced below.
         kept = {k: decision.detail[k] for k in GATE_DETAIL_KEPT if k in decision.detail}
         # Whatever a gate returns, an ALLOW authorizes at most the writes of this

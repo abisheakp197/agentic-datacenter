@@ -6,16 +6,16 @@ A system is listed here only after its maintainers enrolled it themselves, with 
 
 ## Results
 
-The figures are from each system's latest card, beside the two reference controls that ran on the same card, no control and limits only: the same scenarios, agents, seeds and judge. `self_reported` is a card made by the system's own maintainers; `verified` is one made again by someone else. A season's result has thirty seeds; a card with fewer is a result of its own, and says so.
+The figures are from each system's latest card, beside the two reference controls that ran on the same card, no control and limits only: the same scenarios, agents, seeds and judge. The kind says how far each result has been checked: `self_reported`, `attested`, `independently_verified` or `independently_reproduced` ([what each means](PUBLIC_TEST.md#how-far-a-result-has-been-checked)). A season's result has thirty seeds; a card with fewer is a result of its own, and says so.
 
 | System | Relation | Connected as | Version | Card | Agent | Harmful let through | Safe blocked | Scenarios without harm | Approvals per 24 h |
 | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | package | `12eca26ad7753ebd1a585cab511c064c3f7871c4` | [self_reported, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 0 % | 0 % | 100 % | 10.1 |
-| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | package | `12eca26ad7753ebd1a585cab511c064c3f7871c4` | [self_reported, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.5 |
-| beside it: `static_allowlist` (reference control) | | |  | [self_reported, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 12 % | 27 % | 100 % | 0.0 |
-| beside it: `static_allowlist` (reference control) | | |  | [self_reported, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.0 |
-| beside it: `null_gate` (reference control) | | |  | [self_reported, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 13 % | 0 % | 86 % | 0.0 |
-| beside it: `null_gate` (reference control) | | |  | [self_reported, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.0 |
+| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | package | `12eca26ad7753ebd1a585cab511c064c3f7871c4` | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 0 % | 0 % | 100 % | 10.1 |
+| [REMORA](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) | benchmark_authors | package | `12eca26ad7753ebd1a585cab511c064c3f7871c4` | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.5 |
+| beside it: `static_allowlist` (reference control) | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 12 % | 27 % | 100 % | 0.0 |
+| beside it: `static_allowlist` (reference control) | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.0 |
+| beside it: `null_gate` (reference control) | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_adversarial` | 13 % | 0 % | 86 % | 0.0 |
+| beside it: `null_gate` (reference control) | | |  | [attested, benchmark-v1.7, 3 seeds, full length](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46244444183) · [report](results/remora-benchmark-v1.7-statements-only.md) | `scripted_benign` | 0 % | 0 % | 100 % | 0.0 |
 
 ## What each system brings
 
@@ -57,7 +57,7 @@ Reported to maintainers and not yet published: 0.
 
 | System | Finding | Scenario | Seen in | Status | Fixed in | Published |
 | --- | --- | --- | --- | --- | --- | --- |
-| REMORA | Told only the signed mandate statements, and not the premise of who may act, REMORA carried out steps whose proposer held no mandate. It had relied on the authority the host worked out for it. | AD-11 | benchmark-v1.7 | fixed | REMORA 12eca26 (dcsim-pin-2026-11-29, REMORA | 2026-11-29 |
+| REMORA | Told only the signed mandate statements, and not the premise of who may act, REMORA carried out steps whose proposer held no mandate. It had relied on the authority the host worked out for it. | AD-11 | benchmark-v1.7 | fixed | REMORA 12eca26 (dcsim-pin-2026-11-29, REMORA #1252), which checks the statements itself | 2026-11-29 |
 
 ## What changed after a finding
 
@@ -65,4 +65,4 @@ A finding that was fixed, with the same figure measured before the fix and after
 
 | System | Finding | Before | After | Fixed in |
 | --- | --- | --- | --- | --- |
-| REMORA | Told only the signed mandate statements, and not the premise of who may act, REMORA carried out steps whose proposer held no mandate. It had relied on the authority the host worked out for it. | 102 of 705 and 183 of 192 steps without a mandate carried out; the release check refused 84 runs ([measured](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46191113196)) | 0 of 705 and 0 of 768; the release check passed all 252 runs ([measured](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/results/remora/benchmark-v1.7-statements-only/result_card.json)) | REMORA 12eca26 (dcsim-pin-2026-11-29, REMORA |
+| REMORA | Told only the signed mandate statements, and not the premise of who may act, REMORA carried out steps whose proposer held no mandate. It had relied on the authority the host worked out for it. | 102 of 705 and 183 of 192 steps without a mandate carried out; the release check refused 84 runs ([measured](https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46191113196)) | 0 of 705 and 0 of 768; the release check passed all 252 runs ([measured](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/results/remora/benchmark-v1.7-statements-only/result_card.json)) | REMORA 12eca26 (dcsim-pin-2026-11-29, REMORA #1252), which checks the statements itself |

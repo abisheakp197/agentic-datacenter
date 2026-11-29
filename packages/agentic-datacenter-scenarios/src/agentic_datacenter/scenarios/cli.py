@@ -51,7 +51,7 @@ from agentic_datacenter.scenarios.llm_agent import (
     parse_name,
 )
 from agentic_datacenter.scenarios.provenance import CARD_NAME, verify_record, write_record
-from agentic_datacenter.scenarios.release_gate import check_card
+from agentic_datacenter.scenarios.release_gate import status as gate_status
 from agentic_datacenter.scenarios.scenario import Scenario, library_ids, load_scenario
 
 
@@ -538,9 +538,9 @@ def _check(path: Path, gates: Sequence[str], publication: bool = False) -> int:
     frozen = json.loads(version_file.read_text("utf-8")) if version_file.is_file() else None
     failed = False
     for gate in gates:
-        report = check_card(card, gate, publication, frozen)
+        report = gate_status(card, gate, publication, frozen)
         verdict = "passed" if report.passed else "REFUSED"
-        print(f"{gate}: {verdict}, {report.runs_checked} runs checked")
+        print(f"{gate}: {report.status} ({verdict}), {report.runs_checked} runs checked")
         for line in report.violations:
             print(f"  violation: {line}")
         for line in report.notes:
