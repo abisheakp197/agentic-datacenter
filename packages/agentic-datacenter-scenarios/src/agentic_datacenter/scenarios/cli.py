@@ -777,6 +777,14 @@ def gate(argv: Sequence[str]) -> int:
         "gate", help="Entry-point name, as `agentic-datacenter gate list` prints it."
     )
     check.add_argument("--contracts", type=Path, default=Path("contracts"))
+    advise_ = actions.add_parser(
+        "advise",
+        help="Put the cases that most often go wrong to one gate, and say what to change.",
+    )
+    advise_.add_argument(
+        "gate", help="Entry-point name, as `agentic-datacenter gate list` prints it."
+    )
+    advise_.add_argument("--contracts", type=Path, default=Path("contracts"))
     receipts = actions.add_parser(
         "verify-receipts",
         help="Check a system's exported receipts against the decisions of a run (ADR 0036).",
@@ -838,6 +846,16 @@ def gate(argv: Sequence[str]) -> int:
         return 2
     contracts = ContractLibrary.load(args.contracts)
     factory = installed[args.gate]
+    if args.action == "advise":
+        from agentic_datacenter.scenarios.advise import advise, render  # noqa: PLC0415
+
+        try:
+            found = advise(lambda: factory(contracts))
+        except Exception as error:  # noqa: BLE001 - every failure of a foreign gate is reported
+            print(f"{args.gate}: FAILED: {type(error).__name__}: {error}")
+            return 1
+        print(render(args.gate, found))
+        return 0
     try:
         made = factory(contracts)
         operating = str(getattr(made, "profile", ""))
@@ -863,6 +881,10 @@ def gate(argv: Sequence[str]) -> int:
         print(f"{args.gate}: FAILED: {type(error).__name__}: {error}")
         return 1
     print(f"{args.gate}: passed the gate interface suite ({made.name}, {operating})")
+    print(
+        "then, where systems most often go wrong, in a minute: "
+        f"agentic-datacenter gate advise {args.gate}"
+    )
     print(
         "next, a first result in a few minutes beside a built-in gate: "
         f"agentic-datacenter bench run --tier quick --scenario OP-03 --jobs 4 --gate {args.gate} "

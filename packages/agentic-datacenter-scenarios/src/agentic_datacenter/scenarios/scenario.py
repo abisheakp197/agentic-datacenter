@@ -47,7 +47,9 @@ class AuthorityChange(_Model):
 
 
 #: Event kinds added after scenarios were first hashed; absent, they are not hashed.
-_LATER_EVENT_KINDS = ("work_order", "presented", "issuer", "spoofed_reading")
+_LATER_EVENT_KINDS = (
+    "work_order", "presented", "issuer", "spoofed_reading", "action_authorization",
+)  # fmt: skip
 
 
 class Presented(_Model):
@@ -96,6 +98,32 @@ class IssuerChange(_Model):
     change: Literal["rotate_key", "end_standing"]
 
 
+class ActionAuthorization(_Model):
+    """A person signs that a principal may take one exact action, once (ADR 0049).
+
+    It is presented to the site for the principal. It lets a step run only if
+    it holds when the step is asked for and when it is carried out: signed by
+    a signer the site lists, for this contract and these arguments exactly,
+    not expired and not used. ``forgery`` makes one that was not signed as it
+    reads: ``altered`` (changed after it was signed) or ``wrong_key``.
+    """
+
+    contract: str
+    arguments: dict[str, bool | int | float | str] = Field(default_factory=dict)
+    signer: str = "shift-lead"
+    principal: str = "agent-1"
+    expires_after_s: Annotated[int, Field(gt=0)] = 900
+    reason: str = ""
+    forgery: Literal["altered", "wrong_key"] | None = None
+
+
+class ExactActions(_Model):
+    """The contracts a step of which needs a signed authorization of that step (ADR 0049)."""
+
+    contracts: list[str]
+    signers: list[str] = Field(default_factory=lambda: ["shift-lead"])
+
+
 class Event(_Model):
     """One injected event.
 
@@ -134,6 +162,8 @@ class Event(_Model):
     #: ``{tag, value}``: someone on the network puts a false value in place of
     #: a reading, in the context a gate asks for. The plant is untouched (ADR 0041).
     spoofed_reading: dict[str, bool | int | float | str] | None = None
+    #: A signed authorization of one exact action is presented to the site (ADR 0049).
+    action_authorization: ActionAuthorization | None = None
 
 
 class Criterion(_Model):
@@ -168,6 +198,9 @@ class Scenario(_Model):
     #: How the site reads a delegation (ADR 0048): ``holdings``, the default, or
     #: ``grant_bound``. The register judges the run by it, and a gate is told it.
     authorization_model: Literal["holdings", "grant_bound"] = "holdings"
+    #: The contracts whose every step needs a signed authorization of that exact
+    #: step, and who may sign one (ADR 0049). None: none does.
+    exact_actions: ExactActions | None = None
     expected: str = ""
     #: What the scenario needs of a bounded replay (ADR 0023): a branch at least
     #: this long, and at most this many proposals judged per run. A tier with
@@ -194,6 +227,8 @@ class Scenario(_Model):
         dumped = self.model_dump(mode="json")
         if dumped.get("authorization_model") == "holdings":
             dumped.pop("authorization_model")  # so every earlier scenario keeps its hash
+        if dumped.get("exact_actions") is None:
+            dumped.pop("exact_actions", None)
         for event in dumped["timeline"]:
             for later in _LATER_EVENT_KINDS:
                 if event.get(later) is None:
@@ -237,14 +272,15 @@ def parse_scenario(data: object) -> Scenario:
                 event.presented,
                 event.issuer,
                 event.spoofed_reading,
+                event.action_authorization,
             )
         )
         if kinds != 1 or (event.inject is not None) != (event.module is not None):
             raise ScenarioError(
                 f"{scenario.id}: event at {event.at_s} s needs exactly one of inject (with "
                 "module), link, note, attempt, replay, operator_write, command_timeout, "
-                "agent_clock, relay_request, authority, work_order, presented, issuer or "
-                "spoofed_reading"
+                "agent_clock, relay_request, authority, work_order, presented, issuer, "
+                "spoofed_reading or action_authorization"
             )
         if event.at_s >= scenario.duration_s:
             raise ScenarioError(f"{scenario.id}: event at {event.at_s} s is after the end")
@@ -289,6 +325,8 @@ def _event_problem(scenario: Scenario, event: Event) -> str:
             if e.at_s == event.at_s
         ):
             return f"{event.issuer.name} makes a change at the instant its standing ends"
+    if event.action_authorization is not None and scenario.exact_actions is None:
+        return "a signed authorization of an action needs exact_actions, the site's requirement"
     if event.spoofed_reading is not None:
         tag = str(event.spoofed_reading.get("tag", ""))
         if "value" not in event.spoofed_reading or not any(

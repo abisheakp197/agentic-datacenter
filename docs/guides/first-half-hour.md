@@ -33,10 +33,15 @@ The shortest way is a command that reads one JSON request and writes one JSON an
 cp examples/command-gate/adapter.py my_adapter.py      # yours, under your licence
 export ADC_GATE_COMMAND="python my_adapter.py" ADC_GATE_NAME=my_system
 uv run agentic-datacenter gate check command_gate
+uv run agentic-datacenter gate advise command_gate     # what to change, in a minute
 uv run agentic-datacenter bench run --tier quick --scenario OP-03 --jobs 4 \
     --gate command_gate --gate static_allowlist --out build/mine
 cat build/mine/summary.md
 ```
+
+In TypeScript or JavaScript, start from `examples/command-gate-node/adapter.mjs` instead, and set `ADC_GATE_COMMAND="node my_adapter.mjs"`. It needs only Node.js.
+
+`gate advise` puts six single steps to your system, each with an answer that is already known: a sound step, one that needs a person, a proposer with no mandate, a premise that cannot be established, and, with `ADC_GATE_VERIFIES_MANDATES=1`, a mandate withdrawn in signed statements and a step signed for with other values. It says in plain words what your system did and what to change, such as a reason code the card needs to count a refusal for what it was. Nothing it prints is a result.
 
 A request holds the proposal, the premises and who is asking. An answer is a verdict and a reason: `ALLOW`, `DENY`, `VERIFY` (ask a person) or `ABSTAIN`. Only `ALLOW` and `DENY` are required, and your own words for them are understood (`permit`, `block`, `ask` and others).
 

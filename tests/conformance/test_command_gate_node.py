@@ -1,0 +1,127 @@
+"""The JavaScript starter answers as the Python one does (ADC-INT-014).
+
+A system written in TypeScript or JavaScript connects with a Node script and no
+package. Its answers, its receipts and its signatures are the Python starter's,
+byte for byte where they are signed.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import shlex
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from agentic_datacenter.core.cli import main
+from agentic_datacenter.governance.bindings.http_gate import CommandGate
+from agentic_datacenter.governance.gate import (
+    AuthenticatedActor,
+    BoundedWrite,
+    PremiseResult,
+    PremiseSnapshot,
+    Proposal,
+)
+
+REPO = Path(__file__).resolve().parents[2]
+NODE = shutil.which("node")
+NODE_ADAPTER = REPO / "examples/command-gate-node/adapter.mjs"
+PY_ADAPTER = REPO / "examples/command-gate/adapter.py"
+SEED = "11" * 32
+
+pytestmark = pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
+
+
+def _node() -> str:
+    assert NODE is not None
+    return shlex.join([NODE, str(NODE_ADAPTER)])
+
+
+def _answer(command: list[str], envelope: dict[str, Any], **env: str) -> dict[str, Any]:
+    done = subprocess.run(
+        command, input=json.dumps(envelope), capture_output=True, text=True, check=True,
+        env={"PATH": "/usr/bin:/bin", **env},
+    )  # fmt: skip
+    return dict(json.loads(done.stdout))
+
+
+def _request(approval: str = "none", holds: bool | None = True, **more: Any) -> dict[str, Any]:
+    return {
+        "schema": "agentic_datacenter.gate.http/1",
+        "premises": {
+            "time_ms": 1000, "contract_known": True, "approval": approval,
+            "writes": [{"tag": "cooling.chw_plant[CHW].chws_sp_c", "value": 18.5}],
+            "schema_errors": [], "bound_errors": [], "limit_errors": [],
+            "premises": [{"expr": "temperature_ok", "holds": holds}],
+        },
+        "correlation": {"correlation_id": "c-1", "action_ref": "sha256:" + "ab" * 32},
+        **more,
+    }  # fmt: skip
+
+
+@pytest.mark.req("ADC-INT-014")
+def test_the_javascript_starter_passes_the_interface_check(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.chdir(REPO)
+    monkeypatch.setenv("ADC_GATE_COMMAND", _node())
+    assert main(["gate", "check", "command_gate"]) == 0
+
+
+@pytest.mark.req("ADC-INT-014")
+@pytest.mark.parametrize(
+    ("approval", "holds"),
+    [("none", True), ("one_operator", True), ("two_person", True), ("two_person", None),
+     ("none", False)],
+)  # fmt: skip
+def test_it_answers_as_the_python_starter_does(approval: str, holds: bool | None) -> None:
+    envelope = {"endpoint": "/evaluate", "request": _request(approval, holds)}
+    assert NODE is not None
+    node = _answer([NODE, str(NODE_ADAPTER)], envelope)
+    python = _answer([sys.executable, str(PY_ADAPTER)], envelope)
+    assert node == python
+
+
+@pytest.mark.req("ADC-INT-014")
+def test_its_receipts_are_signed_as_the_python_starter_signs_them(tmp_path: Path) -> None:
+    pytest.importorskip("cryptography")
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+    envelope = {"endpoint": "/evaluate", "request": _request()}
+    assert NODE is not None
+    files = {name: tmp_path / f"{name}.jsonl" for name in ("node", "python")}
+    node = _answer([NODE, str(NODE_ADAPTER)], envelope, ADC_RECEIPTS_KEY_SEED=SEED,
+                   ADC_RECEIPTS_FILE=str(files["node"]))  # fmt: skip
+    python = _answer([sys.executable, str(PY_ADAPTER)], envelope, ADC_RECEIPTS_KEY_SEED=SEED,
+                     ADC_RECEIPTS_FILE=str(files["python"]))  # fmt: skip
+    assert node["receipt"] == python["receipt"], "the same bytes signed with the same key"
+    public = subprocess.run(
+        [NODE, str(NODE_ADAPTER), "--public-key"], capture_output=True, text=True, check=True,
+        env={"PATH": "/usr/bin:/bin", "ADC_RECEIPTS_KEY_SEED": SEED},
+    ).stdout.strip()  # fmt: skip
+    line = json.loads(files["node"].read_text(encoding="utf-8").splitlines()[0])
+    signature = line.pop("signature")
+    covered = json.dumps(line, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    Ed25519PublicKey.from_public_bytes(base64.b64decode(public)).verify(
+        base64.b64decode(signature["value"]), covered.encode("utf-8")
+    )
+
+
+@pytest.mark.req("ADC-INT-014")
+def test_it_is_driven_by_the_command_gate_binding() -> None:
+    gate = CommandGate(_node())
+    decision = gate.evaluate(
+        Proposal("example", "chw.set_supply_setpoint.v1", {"setpoint_c": 18.5}),
+        PremiseSnapshot(
+            time_ms=1000, contract_known=True, approval="one_operator",
+            writes=(BoundedWrite("cooling.chw_plant[CHW].chws_sp_c", 18.5, 18.0),),
+            premises=(PremiseResult("temperature_ok", True, "fixture"),),
+        ),
+        AuthenticatedActor("fixture-agent", "fixture-credential"),
+    )  # fmt: skip
+    assert decision.verdict.value == "VERIFY" and decision.required_approvers == 1

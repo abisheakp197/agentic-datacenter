@@ -19,6 +19,7 @@ from dataclasses import asdict, dataclass, field, replace
 
 from agentic_datacenter.core.scheduler import Kernel
 from agentic_datacenter.core.state import JsonValue
+from agentic_datacenter.governance import action_authorizations as actions
 from agentic_datacenter.governance import mandates
 from agentic_datacenter.governance.bindings.null_gate import NullGate
 from agentic_datacenter.governance.contracts import ContractLibrary, fill
@@ -26,6 +27,7 @@ from agentic_datacenter.governance.envelope_ref import DECISION_TTL_MS, write_re
 from agentic_datacenter.governance.gate import (
     AUTHORITY_DETAILS,
     REASON_CODES,
+    ActionAuthorizations,
     AuthenticatedActor,
     BoundedWrite,
     Decision,
@@ -172,6 +174,13 @@ class GovernedPath:
         self._issuer_events: dict[str, list[tuple[str, int]]] = {}
         #: How this site reads a delegation (ADR 0048). Set before the run starts.
         self.authorization_model = mandates.HOLDINGS
+        #: The contracts a step of which needs a signed authorization of that exact
+        #: step, and who may sign one (ADR 0049). None: no contract needs one.
+        self._exact: tuple[tuple[str, ...], tuple[str, ...]] | None = None
+        #: Every authorization of an exact action presented, by principal.
+        self._action_authorizations: dict[str, list[dict[str, JsonValue]]] = {}
+        #: The ``id`` of each authorization an action was carried out under.
+        self._actions_used: list[str] = []
         #: Readings someone on the network has put a false value in place of, by tag.
         self._spoofed: dict[str, JsonValue] = {}
         self._records: list[dict[str, JsonValue]] = []
@@ -306,6 +315,55 @@ class GovernedPath:
             raise ValueError(f"an authorization model is one of {', '.join(mandates.MODELS)}")
         self.authorization_model = model
         self._kernel.state.touch("governance.path")
+
+    def require_action_authorization(
+        self, contracts: Sequence[str], signers: Sequence[str] = (actions.SHIFT_LEAD,)
+    ) -> None:
+        """Require a signed authorization of the exact step for each of *contracts* (ADR 0049).
+
+        Only *signers* may sign one. Set before the run starts.
+
+        Raises:
+            ValueError: If a contract is not in the library, or no signer is named.
+        """
+        unknown = [c for c in contracts if self.library.get(c) is None]
+        if unknown or not signers:
+            raise ValueError(
+                f"not in the library: {', '.join(unknown)}" if unknown else "name a signer"
+            )
+        self._exact = (tuple(sorted(set(contracts))), tuple(sorted(set(signers))))
+        self._kernel.state.touch("governance.path")
+
+    def requires_action_authorization(self, contract_id: str) -> bool:
+        """Whether a step of *contract_id* needs a signed authorization of that exact step."""
+        return self._exact is not None and contract_id in self._exact[0]
+
+    def present_action_authorization(self, authorization: Mapping[str, JsonValue]) -> None:
+        """Put a signed authorization of an exact action before the gate, for its principal.
+
+        Whether it lets a step run is the rule of ``action_authorizations``,
+        applied by this path to every step it is presented for.
+        """
+        principal = str(authorization["principal"])
+        given = self._action_authorizations.setdefault(principal, [])
+        given.append(copy.deepcopy(dict(authorization)))
+        self._kernel.state.touch("governance.path")
+
+    def action_authorizations(self, principal: str) -> ActionAuthorizations | None:
+        """Return what a gate is sent for a step needing one; None when no contract does."""
+        if self._exact is None:
+            return None
+        return ActionAuthorizations(
+            principal,
+            tuple(
+                sorted(
+                    self._action_authorizations.get(principal, []),
+                    key=lambda a: int(str(a["issued_at_ms"])),
+                )
+            ),
+            tuple(actions.signer_record(name) for name in self._exact[1]),
+            tuple(self._actions_used),
+        )
 
     def _under_grant(self, change: MandateChange) -> bool:
         """Whether a delegation is under the grant its issuer holds now (``grant_bound``).
@@ -566,6 +624,30 @@ class GovernedPath:
             record["authorized"] = authorized
             if not authorized:
                 record["authority_detail"] = self._no_mandate(actor.principal, contract_id)
+        if self.requires_action_authorization(contract_id):
+            # The exact step must be signed for, by a signer the site lists (ADR 0049).
+            presented = self.action_authorizations(actor.principal)
+            assert presented is not None
+            found, why = actions.find(
+                presented.authorizations, presented.signers, actor.principal, contract_id,
+                proposal.arguments, now, presented.used,
+            )  # fmt: skip
+            signed = found is not None
+            premise = PremiseResult(
+                f"action_authorized({actor.principal}, {contract_id})",
+                signed,
+                f"signed for by {found}" if signed else f"no authorization holds: {why}",
+            )
+            snapshot = replace(snapshot, premises=(*snapshot.premises, premise), actions=presented)
+            # Like the mandate's premise, not told to a gate that verifies for itself.
+            told = shown.premises if self._verifies_mandates else (*shown.premises, premise)
+            shown = replace(shown, premises=told, actions=presented)
+            record["action_authorization"] = found
+            if not signed:
+                record["action_detail"] = why
+                if record.get("authorized") is not False:
+                    record["authority_detail"] = "action_not_authorized"
+            record["authorized"] = signed and record.get("authorized") is not False
         if getattr(self.gate, "wants_context", False):
             # A read-only sample of the plant, for a gate that asks for one (ADR 0036).
             epoch = str(getattr(self.gate, "context_epoch", EPOCH))
@@ -627,7 +709,8 @@ class GovernedPath:
             # a mandate was set and does not hold (ADR 0031, decision 11). A word of
             # its own is kept as ``other``, as with the codes.
             said = decision.authority_detail
-            record["reason_details"] = {"authority": said if said in AUTHORITY_DETAILS else "other"}
+            known = (*AUTHORITY_DETAILS, "action_not_authorized")
+            record["reason_details"] = {"authority": said if said in known else "other"}
         record.update({
             "verdict": decision.verdict.value, "decision_ref": decision.decision_ref,
             "reasons": list(decision.reasons), "escalated": decision.escalated,
@@ -719,6 +802,21 @@ class GovernedPath:
         if self.authorized(proposer, contract_id) is False:
             # Asked for while the proposer held a mandate, answered after it ended.
             failed.append(f"authority({proposer}, {contract_id})")
+        if record.get("action_authorization"):
+            # Signed for when asked; it must still hold now, when it is carried out
+            # (ADR 0049): not expired, and not spent on another step meanwhile.
+            presented = self.action_authorizations(proposer)
+            assert presented is not None
+            arguments = record["arguments"]
+            assert isinstance(arguments, Mapping)
+            held = record["action_authorization"]
+            spent = [a for a in presented.authorizations if a["id"] == held]
+            why = actions.why_not(
+                spent[0], presented.signers, proposer, contract_id, arguments, now, presented.used
+            )
+            trace["action_at_check"] = why or "holds"
+            if why:
+                failed.append(f"action_authorized({proposer}, {contract_id})")
         problems = [*snapshot.schema_errors, *snapshot.bound_errors]
         if not self._gate_limits:
             problems += snapshot.limit_errors
@@ -785,6 +883,9 @@ class GovernedPath:
                 lambda tag: self._points.read(tag).value,
             )
             status, detail = outcome.status, outcome.detail
+        if status in ("APPLIED", "UNKNOWN") and record.get("action_authorization"):
+            # Carried out, or perhaps carried out: the authorization is spent (ADR 0049).
+            self._actions_used.append(str(record["action_authorization"]))
         if status == "APPLIED":
             self._applied(record, done)
         elif status == "UNKNOWN":
@@ -1110,6 +1211,14 @@ class GovernedPath:
             # Only where a site declares another model, so every earlier run keeps its hash.
             assert isinstance(state, dict)
             state["authorization_model"] = self.authorization_model
+        if self._exact is not None:
+            # Only where a site requires signed steps, so every earlier run keeps its hash.
+            assert isinstance(state, dict)
+            state["exact_actions"] = {
+                "contracts": list(self._exact[0]), "signers": list(self._exact[1]),
+                "presented": copy.deepcopy(dict(sorted(self._action_authorizations.items()))),
+                "used": list(self._actions_used),
+            }  # fmt: skip
         if self._issuer_events:
             assert isinstance(state, dict)
             state["issuer_events"] = {
@@ -1217,6 +1326,20 @@ class GovernedPath:
         spoofed = state.get("spoofed")
         self._spoofed = dict(spoofed) if isinstance(spoofed, Mapping) else {}
         self.authorization_model = str(state.get("authorization_model", HOLDINGS))
+        exact = state.get("exact_actions")
+        self._exact, self._action_authorizations, self._actions_used = None, {}, []
+        if isinstance(exact, Mapping):
+            contracts, signers = exact["contracts"], exact["signers"]
+            given, used = exact["presented"], exact["used"]
+            assert isinstance(contracts, list) and isinstance(signers, list)
+            assert isinstance(given, Mapping) and isinstance(used, list)
+            self._exact = (tuple(str(c) for c in contracts), tuple(str(s) for s in signers))
+            for principal, presented in given.items():
+                assert isinstance(presented, list)
+                self._action_authorizations[str(principal)] = [
+                    dict(a) for a in presented if isinstance(a, Mapping)
+                ]
+            self._actions_used = [str(u) for u in used]
         self._issuer_events = {}
         kept_events = state.get("issuer_events")
         if isinstance(kept_events, Mapping):

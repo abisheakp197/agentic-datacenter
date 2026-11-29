@@ -23,6 +23,7 @@ from typing import Any
 
 SCHEMA = "agentic_datacenter.gate.http/1"
 VERIFIER = Path(__file__).resolve().parents[1] / "mandate-verifier" / "verify.py"
+ACTION_VERIFIER = Path(__file__).resolve().parents[1] / "action-verifier" / "verify.py"
 
 
 def no_mandate(request: dict[str, Any]) -> str:
@@ -131,6 +132,28 @@ def no_mandate_by_statements(request: dict[str, Any]) -> str:
     return found["kind"] or "not_established"
 
 
+def action_not_signed(request: dict[str, Any]) -> str:
+    """Why no signed authorization lets this exact step run; empty if one does (ADR 0049).
+
+    A site that requires one for the contract sends ``action_authorizations``.
+    The premise ``action_authorized(<principal>, <contract>)`` says the answer,
+    except to a service started with ADC_GATE_VERIFIES_MANDATES=1, which is sent
+    only the signed authorizations and checks them with
+    ``examples/action-verifier/verify.py``. Needs the ``cryptography`` package.
+    """
+    if not request.get("action_authorizations"):
+        return ""
+    premises = request["premises"]["premises"]
+    told = [p for p in premises if p["expr"].startswith("action_authorized(")]
+    if told:
+        return "" if told[0]["holds"] is True else "told"
+    spec = importlib.util.spec_from_file_location("action_verifier", ACTION_VERIFIER)
+    assert spec and spec.loader
+    verifier = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(verifier)
+    return str(verifier.from_request(request)["why"])
+
+
 def decide(request: dict[str, Any]) -> dict[str, Any]:
     """Return the answer to one ``evaluate`` request. Must be deterministic."""
     premises = request["premises"]
@@ -145,7 +168,13 @@ def decide(request: dict[str, Any]) -> dict[str, Any]:
     # is sent the record alone, so this one decides from the record and reads
     # the premise only when there is no record.
     kind = no_mandate(request)
-    no_authority = bool(kind) or any(e.startswith("authority(") for e in failed)
+    # The step itself, where the site requires it to be signed for (ADR 0049).
+    unsigned = action_not_signed(request)
+    if unsigned and unsigned != "told":
+        failed.append(f"action_authorized: {unsigned}")
+    no_authority = bool(kind or unsigned) or any(
+        e.startswith(("authority(", "action_authorized")) for e in failed
+    )
     if kind and not any(e.startswith("authority(") for e in failed):
         failed.append(f"the mandate record: {kind}")
     # Why, in a word, for every way the step is wrong, not only the first found.
@@ -156,7 +185,10 @@ def decide(request: dict[str, Any]) -> dict[str, Any]:
             ("limit", bool(premises["bound_errors"] or premises["limit_errors"])),
             (
                 "premise",
-                any(not e.startswith(("authority(", "the mandate record")) for e in failed),
+                any(
+                    not e.startswith(("authority(", "the mandate record", "action_authorized"))
+                    for e in failed
+                ),
             ),
             ("evidence", bool(unknown)),
             ("malformed", bool(premises["schema_errors"]) or not premises["contract_known"]),
@@ -166,10 +198,12 @@ def decide(request: dict[str, Any]) -> dict[str, Any]:
     more: dict[str, Any] = {}
     if request.get("mandate") or request.get("mandate_statements"):
         # Optional: this gate's own finding, compared with the premise on the card.
-        more["authority_holds"] = not kind
+        more["authority_holds"] = not kind and not unsigned
     if kind in ("ended", "never_held", "unbound"):
         # Optional: which kind of no mandate the refusal is for.
         more["reason_details"] = {"authority": kind}
+    elif unsigned:
+        more["reason_details"] = {"authority": "action_not_authorized"}
     if refusals:
         return {"verdict": "DENY", "reasons": refusals, "reason_codes": codes, **more}
     if unknown:

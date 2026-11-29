@@ -109,6 +109,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     actions = parser.add_subparsers(dest="action", required=True)
     now = actions.add_parser("current", help="The season that is open.")
     now.add_argument("--at", help="ISO 8601; the present if left out.")
+    now.add_argument(
+        "--version", action="store_true", help="Print only its benchmark version, the tag."
+    )
     table = actions.add_parser("calendar", help="The calendar on the public-test page.")
     how = table.add_mutually_exclusive_group()
     how.add_argument("--check", action="store_true", help="Fail if the page differs.")
@@ -118,6 +121,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         # The calendar, not simulator code: which season is open depends on today.
         at = _instant(args.at) if args.at else datetime.now(UTC)  # noqa: TID251
         s = current(at)
+        if args.version:
+            print(s["version"])
+            return 0
         left = _instant(s["deadline"]) - at
         print(
             f"Season {s['number']}: open since {s['opens']}, registration closes "

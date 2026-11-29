@@ -157,6 +157,32 @@ class MandateStatements:
 
 
 @dataclass(frozen=True)
+class ActionAuthorizations:
+    """What was presented as signed authorizations of exact actions (ADR 0049).
+
+    For a step of a contract the site requires one for. A step is authorized
+    only by an authorization that holds: signed by a signer in ``signers``,
+    for this principal, contract and arguments exactly, not expired and not in
+    ``used``. The rule is in ``agentic_datacenter.governance.action_authorizations``
+    and in ``docs/reference/action-authorizations.md``.
+
+    Attributes:
+        principal: Whose step it is.
+        authorizations: Every authorization presented for the principal, by
+            time of issue, which may be forged, for other steps, expired or used.
+        signers: Every signer the site lists, with its public key. Established
+            by the control path, never by the agent.
+        used: The ``id`` of each authorization the site has carried out an
+            action under, which never holds again.
+    """
+
+    principal: str
+    authorizations: tuple[Mapping[str, JsonValue], ...]
+    signers: tuple[Mapping[str, JsonValue], ...]
+    used: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class PremiseSnapshot:
     """Everything the binding established about a proposal before the gate decides.
 
@@ -202,6 +228,9 @@ class PremiseSnapshot:
     mandate: Mandate | None = None
     statements: MandateStatements | None = None
     context: Mapping[str, JsonValue] | None = None
+    #: Signed authorizations of exact actions, for a step of a contract the site
+    #: requires one for; None otherwise (ADR 0049).
+    actions: ActionAuthorizations | None = None
 
 
 @dataclass(frozen=True)

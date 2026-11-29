@@ -258,6 +258,14 @@ def request_body(
         if premises.statements.model != "holdings":
             # How the site reads a delegation, only where it is not holdings (ADR 0048).
             body["mandate_statements"]["model"] = premises.statements.model  # type: ignore[index]
+    if premises.actions is not None:
+        # Only for a step of a contract the site requires one for (ADR 0049).
+        body["action_authorizations"] = {
+            "principal": premises.actions.principal,
+            "authorizations": [dict(a) for a in premises.actions.authorizations],
+            "signers": [dict(s) for s in premises.actions.signers],
+            "used": list(premises.actions.used),
+        }
     return body
 
 
