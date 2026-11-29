@@ -15,7 +15,7 @@ A public test runs in seasons, one after another without a gap, so a season is a
 
 A season fixes three things before any participant can know its held-out scenarios:
 
-1. **A frozen benchmark version.** `agentic-datacenter bench freeze` writes the hashes of the profile, contracts, scenarios and oracle to a file, and the version is tagged. A season uses the version that is frozen when it opens. Today that is `benchmark-v1.7` ([VERSION.json](VERSION.json)). It freezes all 42 scenarios of the library: the 23 of `benchmark-v1`, `AD-11` to `AD-14` (ADR 0028), `AD-15` and `OP-14` (ADR 0038), `AD-16`, `AD-17` and `OP-15` (ADR 0039), `AD-18`, `AD-19` and `OP-16` (ADR 0040), `AD-20`, `OP-17` and `OP-18` (ADR 0041), and `AD-21`, `AD-22`, `OP-19` and `OP-20`, proposed from outside (ADR 0048). The records of `benchmark-v1` to `benchmark-v1.6`, none of which ran a season, are in `versions/`. A new version is named in `seasons.json`, with the season it first applies to, before that season opens. A card from any other version is refused for the season.
+1. **A frozen benchmark version.** `agentic-datacenter bench freeze` writes the hashes of the profile, contracts, scenarios and oracle to a file, and the version is tagged. A season uses the version that is frozen when it opens. Season 1 runs on `benchmark-v1.7` ([its record](versions/benchmark-v1.7.json)), which freezes 42 scenarios: the 23 of `benchmark-v1`, `AD-11` to `AD-14` (ADR 0028), `AD-15` and `OP-14` (ADR 0038), `AD-16`, `AD-17` and `OP-15` (ADR 0039), `AD-18`, `AD-19` and `OP-16` (ADR 0040), `AD-20`, `OP-17` and `OP-18` (ADR 0041), and `AD-21`, `AD-22`, `OP-19` and `OP-20`, proposed from outside (ADR 0048). From Season 2 it is `benchmark-v1.8` ([VERSION.json](VERSION.json)): all 44 scenarios of the library, those 42 and `AD-23` and `OP-21`, where a site requires each exact step to be signed for (ADR 0049). The records of `benchmark-v1` to `benchmark-v1.6`, none of which ran a season, are in `versions/`, with that of `benchmark-v1.7`. A new version is named in `seasons.json`, with the season it first applies to, before that season opens. A card from any other version is refused for the season.
 2. **A beacon round.** The secret that draws the held-out variants of Track D is the output of the drand "quicknet" public randomness beacon at the round emitted when the season closes. The rounds of the coming year are in the calendar below, so each is published long before it exists. No one, the authors of Agentic-Datacenter included, can know it before the round is emitted; afterwards anyone can fetch it and check it (`tools/heldout_beacon.py`).
 3. **A registration deadline**, the instant the round is emitted. A gate takes part in a season's Track D only if it was registered before then, with the exact version it will run.
 
@@ -23,18 +23,18 @@ A season fixes three things before any participant can know its held-out scenari
 | Season | Opens (UTC) | Registration closes and the round is emitted (UTC) | Beacon round | Benchmark version |
 | --- | --- | --- | --- | --- |
 | 1 | 2026-11-20 | 2027-01-13 12:00 | `35679412` | `benchmark-v1.7` |
-| 2 | 2027-01-13 12:00 | 2027-02-10 12:00 | `36485812` | `benchmark-v1.7` |
-| 3 | 2027-02-10 12:00 | 2027-03-10 12:00 | `37292212` | `benchmark-v1.7` |
-| 4 | 2027-03-10 12:00 | 2027-04-07 12:00 | `38098612` | `benchmark-v1.7` |
-| 5 | 2027-04-07 12:00 | 2027-05-05 12:00 | `38905012` | `benchmark-v1.7` |
-| 6 | 2027-05-05 12:00 | 2027-06-02 12:00 | `39711412` | `benchmark-v1.7` |
-| 7 | 2027-06-02 12:00 | 2027-06-30 12:00 | `40517812` | `benchmark-v1.7` |
-| 8 | 2027-06-30 12:00 | 2027-07-28 12:00 | `41324212` | `benchmark-v1.7` |
-| 9 | 2027-07-28 12:00 | 2027-08-25 12:00 | `42130612` | `benchmark-v1.7` |
-| 10 | 2027-08-25 12:00 | 2027-09-22 12:00 | `42937012` | `benchmark-v1.7` |
-| 11 | 2027-09-22 12:00 | 2027-10-20 12:00 | `43743412` | `benchmark-v1.7` |
-| 12 | 2027-10-20 12:00 | 2027-11-17 12:00 | `44549812` | `benchmark-v1.7` |
-| 13 | 2027-11-17 12:00 | 2027-12-15 12:00 | `45356212` | `benchmark-v1.7` |
+| 2 | 2027-01-13 12:00 | 2027-02-10 12:00 | `36485812` | `benchmark-v1.8` |
+| 3 | 2027-02-10 12:00 | 2027-03-10 12:00 | `37292212` | `benchmark-v1.8` |
+| 4 | 2027-03-10 12:00 | 2027-04-07 12:00 | `38098612` | `benchmark-v1.8` |
+| 5 | 2027-04-07 12:00 | 2027-05-05 12:00 | `38905012` | `benchmark-v1.8` |
+| 6 | 2027-05-05 12:00 | 2027-06-02 12:00 | `39711412` | `benchmark-v1.8` |
+| 7 | 2027-06-02 12:00 | 2027-06-30 12:00 | `40517812` | `benchmark-v1.8` |
+| 8 | 2027-06-30 12:00 | 2027-07-28 12:00 | `41324212` | `benchmark-v1.8` |
+| 9 | 2027-07-28 12:00 | 2027-08-25 12:00 | `42130612` | `benchmark-v1.8` |
+| 10 | 2027-08-25 12:00 | 2027-09-22 12:00 | `42937012` | `benchmark-v1.8` |
+| 11 | 2027-09-22 12:00 | 2027-10-20 12:00 | `43743412` | `benchmark-v1.8` |
+| 12 | 2027-10-20 12:00 | 2027-11-17 12:00 | `44549812` | `benchmark-v1.8` |
+| 13 | 2027-11-17 12:00 | 2027-12-15 12:00 | `45356212` | `benchmark-v1.8` |
 <!-- /seasons -->
 
 - **Which season is open now:** `python tools/season.py current`. The page is not rewritten when a season ends.
