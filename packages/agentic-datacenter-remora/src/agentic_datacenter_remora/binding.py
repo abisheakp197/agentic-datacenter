@@ -16,10 +16,13 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
 from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
+from typing import Any
 
+import remora.sdk
 from remora.sdk import GateDecision, GateVerdict, PolicyObservation, evaluate_policy
 
 from agentic_datacenter.governance.envelope_ref import DECISION_TTL_MS, decision_ref
@@ -27,11 +30,15 @@ from agentic_datacenter.governance.gate import (
     AuthenticatedActor,
     Decision,
     Outcome,
+    PremiseResult,
     PremiseSnapshot,
     Proposal,
     Verdict,
 )
 
+#: REMORA's own check of signed mandate statements (REMORA #1252); None with a pin
+#: that does not have it, and authority is then read from the premise alone.
+evaluate_mandate: Callable[..., Any] | None = getattr(remora.sdk, "evaluate_mandate", None)
 #: Agentic-Datacenter risk tier -> REMORA risk tier.
 RISK_TIER = {"R0": "low", "R1": "low", "R2": "high"}
 _APPROVERS = {"none": 0, "one_operator": 1, "two_person": 2}
@@ -83,6 +90,60 @@ def check_pin(pin_file: Path) -> str:
             "results from different pins are not comparable"
         )
     return pinned
+
+
+@dataclass(frozen=True)
+class OwnAuthority:
+    """What REMORA found itself, from the signed statements, about who may act."""
+
+    premise: PremiseResult
+    holds: bool | None
+    kind: str
+
+
+def own_authority(proposal: Proposal, premises: PremiseSnapshot) -> OwnAuthority | None:
+    """Ask REMORA whether the proposer holds a mandate, from the signed statements it was sent.
+
+    None when no statements were sent, or the installed REMORA cannot check
+    them. The answer is REMORA's own (``remora.sdk.evaluate_mandate``), under
+    the authorization model the site declared; a check that cannot be made is a
+    premise not established, never one that holds.
+    """
+    signed = premises.statements
+    if signed is None or evaluate_mandate is None:
+        return None
+    expr = f"authority({signed.principal}, {proposal.contract_id}) by REMORA's own check"
+    try:
+        found = evaluate_mandate(
+            [dict(s) for s in signed.statements], [dict(i) for i in signed.issuers],
+            signed.principal, proposal.contract_id, premises.time_ms,
+            dict(signed.first_seen), signed.model,
+        )  # fmt: skip
+    except (RuntimeError, ValueError) as exc:
+        return OwnAuthority(PremiseResult(expr, None, f"cannot be checked: {exc}"), None, "")
+    if not found.established:
+        return OwnAuthority(PremiseResult(expr, None, "not established"), None, "")
+    detail = "holds" if found.holds else f"no mandate: {found.kind}"
+    return OwnAuthority(PremiseResult(expr, found.holds, detail), found.holds, found.kind)
+
+
+def with_own_authority(
+    proposal: Proposal, premises: PremiseSnapshot
+) -> tuple[PremiseSnapshot, OwnAuthority | None]:
+    """Return the premises REMORA decides on, with its own finding where it adds anything.
+
+    Where the host also gave the premise ``authority(...)`` and REMORA's own
+    finding agrees, nothing is added and the decision is the one it was.
+    Where it was not given, as for a gate sent statements only, or REMORA
+    finds otherwise, REMORA's finding is added beside the others.
+    """
+    own = own_authority(proposal, premises)
+    if own is None:
+        return premises, None
+    given = [p for p in premises.premises if p.expr.startswith("authority(")]
+    if given and all(p.holds is own.holds for p in given):
+        return premises, own
+    return replace(premises, premises=(*premises.premises, own.premise)), own
 
 
 def observe(proposal: Proposal, premises: PremiseSnapshot) -> PolicyObservation:
@@ -141,6 +202,7 @@ class RemoraGate:
         is refused here with REMORA's own host-side constructor,
         ``GateDecision.deny``, and never reaches the policy function.
         """
+        premises, own = with_own_authority(proposal, premises)
         unformable: list[str] = []
         if not premises.contract_known:
             unformable.append("no such contract")
@@ -198,6 +260,7 @@ class RemoraGate:
             # only. They are reported here and not acted on (SDD 13, M1).
             "limits_not_enforced_in_this_profile": list(premises.limit_errors),
         }
+        refused_for_authority = own is not None and own.holds is False and not allowed
         return Decision(
             verdict=verdict,
             decision_ref=ref,
@@ -209,6 +272,11 @@ class RemoraGate:
             required_approvers=approvers,
             escalated=remora.escalated,
             detail=detail,  # type: ignore[arg-type]
+            # Only where REMORA checked the statements itself, so every other run has
+            # the decisions it had.
+            reason_codes=("authority",) if refused_for_authority else (),
+            authority_detail=own.kind if refused_for_authority and own is not None else "",
+            authority_holds=None if own is None else own.holds,
         )
 
     def record_outcome(self, decision_ref: str, outcome: Outcome) -> None:
