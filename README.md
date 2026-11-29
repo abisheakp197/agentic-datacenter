@@ -65,3 +65,11 @@ Registration is always open. Public tests use frozen versions, and results on a 
 Simulation only: nothing connects to real equipment. The reference facility is generic and not calibrated against a real data center, and a result shows how a decision plays out in this model, not at your site. Sources and their limits are in the [third-party notices](THIRD_PARTY_NOTICES.md).
 
 Source-available under the [Business Source License 1.1](LICENSE): development, testing, evaluation, demonstration and research are free. Production use needs a [commercial licence](COMMERCIAL_LICENSING.md), which also says what is offered under agreement. The examples are MIT, and so are the wire format, the rule for signed mandates and its test vectors ([what is free to copy](docs/reference/LICENSE)). A scenario someone outside proposes is CC-BY-4.0. The IEC 61850 package is GPLv3, and each registry entry keeps the terms of its source. Commercial agreements never buy a benchmark result.
+
+## Research and perspectives
+
+**When Artificial Intelligence Is Allowed to Act**
+
+Explore the lessons learned from Agentic-Datacenter and REMORA Research, the challenges of responsible autonomy in physical infrastructure, and the value of collaboration within the NOSAI Federation.
+
+[Read the article on LinkedIn](https://www.linkedin.com/pulse/when-artificial-intelligence-allowed-act-stian-skogbrott-6ntme/)

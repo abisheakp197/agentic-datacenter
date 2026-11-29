@@ -89,7 +89,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [scenario-1, scenario-2, bench, rest]
+        part: [scenario-1, scenario-2, scenario-3, bench, rest]
     steps:
       - name: Install git
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates nodejs && git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -98,8 +98,10 @@ jobs:
       - name: This part of the suite, recording which requirement each test verifies
         run: |
           case "${{ matrix.part }}" in
-            scenario-1) set -- tests/scenario/test_[a-l]*.py ;;
-            scenario-2) set -- tests/scenario/test_[m-z]*.py ;;
+            # Three parts of about the same length; each must finish well within the timeout.
+            scenario-1) set -- tests/scenario/test_[a-d]*.py ;;
+            scenario-2) set -- tests/scenario/test_[e-l]*.py ;;
+            scenario-3) set -- tests/scenario/test_[m-z]*.py ;;
             bench) set -- tests/bench ;;
             rest) set -- packages tests --ignore=tests/scenario --ignore=tests/bench ;;
           esac
@@ -132,7 +134,7 @@ jobs:
       - name: Every requirement due at this stage has a passing test and an owner
         # The keyed scan for forbidden terms needs a key that no pull request is given, so
         # its test is skipped here. The nightly workflow runs it on every commit with the key.
-        run: uv run python tools/traceability.py --report build/requirements-scenario-1.json --report build/requirements-scenario-2.json --report build/requirements-bench.json --report build/requirements-rest.json --verified-elsewhere ADC-PRV-002
+        run: uv run python tools/traceability.py --report build/requirements-scenario-1.json --report build/requirements-scenario-2.json --report build/requirements-scenario-3.json --report build/requirements-bench.json --report build/requirements-rest.json --verified-elsewhere ADC-PRV-002
   docs:
     runs-on: ubuntu-24.04
     container: ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58
