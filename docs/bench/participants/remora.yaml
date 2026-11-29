@@ -30,5 +30,5 @@ results:
     agentic_datacenter: benchmark-v1.7
     kind: self_reported
     run: https://github.com/agentic-datacenter/agentic-datacenter/actions/runs/46169733964
-    report: docs/bench/results/remora-benchmark-v1.7.md
+    made: 2026-11-28
 findings: []

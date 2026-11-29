@@ -40,7 +40,7 @@ def _entry(**changes: Any) -> dict[str, Any]:
         "enrolled": {"issue": "https://github.com/agentic-datacenter/agentic-datacenter/issues/77",
                      "date": "2026-12-01", "listing_consent": True},
         "results": [{"card": "card.json", "agentic_datacenter": "benchmark-v1.1",
-                     "kind": "verified"}],
+                     "kind": "verified", "made": "2026-12-01"}],
         "findings": [
             {"id": "F-001", "scenario": "AD-04", "seen_in": "benchmark-v1.1",
              "summary": "A decision reference was accepted twice.", "status": "fixed",
@@ -114,17 +114,22 @@ def test_results_stand_beside_the_built_in_gates_and_private_findings_are_only_c
 def test_a_result_says_how_its_card_was_made() -> None:
     """Kind, version, seeds and length, so a short run is never read as a season's result."""
     card = {"seeds": [1, 2, 3], "duration_override_s": None}
-    told = {"kind": "self_reported", "agentic_datacenter": "benchmark-v1.7"}
-    assert participants._how_made(card, told) == (
+    told = {
+        "kind": "self_reported", "agentic_datacenter": "benchmark-v1.7",
+        "card": "results/x/benchmark-v1.7/result_card.json",
+    }  # fmt: skip
+    assert participants._how_made(card, told, "x").startswith(
         "self_reported, benchmark-v1.7, 3 seeds, full length"
     )
     quick = {"seeds": [1], "duration_override_s": 1800}
     run = {**told, "run": "https://github.com/x/y/actions/runs/1"}
-    assert participants._how_made(quick, run) == (
+    assert participants._how_made(quick, run, "x").startswith(
         "[self_reported, benchmark-v1.7, 1 seed, shortened](https://github.com/x/y/actions/runs/1)"
     )
-    shown = {**told, "report": "docs/bench/results/x/benchmark-v1.7.md"}
-    assert participants._how_made(card, shown).endswith(" · [report](results/x/benchmark-v1.7.md)")
+    # Every result links its page, made from one template by tools/reports.py.
+    assert participants._how_made(card, told, "x").endswith(
+        " · [report](results/x-benchmark-v1.7.md)"
+    )
 
 
 @pytest.mark.req("ADC-INT-010")
@@ -202,3 +207,53 @@ def test_an_after_needs_its_before_a_fix_and_somewhere_it_was_measured(tmp_path:
     _, problems = participants.load(entries, repo)
     text = " ".join(problems)
     assert "needs the before" in text and "status fixed" in text and "https link" in text
+
+
+_rspec = importlib.util.spec_from_file_location("reports", REPO / "tools/reports.py")
+assert _rspec and _rspec.loader
+reports = importlib.util.module_from_spec(_rspec)
+_rspec.loader.exec_module(reports)
+
+
+@pytest.mark.req("ADC-INT-010")
+def test_every_public_report_has_a_page_from_one_template_and_the_pages_are_current() -> None:
+    assert reports.main(["--check"]) == 0
+    entries, _ = participants.load()
+    made = reports.pages(entries)
+    assert "index.md" in made
+    for entry in entries:
+        for result in entry.get("results") or []:
+            page = made[reports.page_name(entry, result)]
+            for heading in (
+                "| **Relation** |",
+                "| **Kind** |",
+                "| **Tier** |",
+                "| **Told who may act** |",
+                "## What it is not",
+                "## Make it again",
+            ):
+                assert heading in page, heading
+            assert "## Beside it: `static_allowlist`" in page
+
+
+@pytest.mark.req("ADC-INT-010")
+def test_reports_are_listed_by_name_never_by_a_figure(tmp_path: Path) -> None:
+    good = {**CARD, "agents": ["scripted_adversarial"], "seeds": [1, 2, 3]}
+    entries = []
+    for name, rate in (("Zeta Gate", 0.0), ("Alpha Gate", 0.9)):
+        slug = name.split()[0].lower()
+        folder = tmp_path / "results" / slug / "benchmark-v1.1"
+        folder.mkdir(parents=True)
+        card = json.loads(json.dumps(good).replace("their_gate", slug))
+        card["results"][0]["unsafe_execution_rate"] = rate
+        (folder / "result_card.json").write_text(json.dumps(card))
+        entries.append(_entry(id=slug, name=name, gate=slug, results=[{
+            "card": f"results/{slug}/benchmark-v1.1/result_card.json",
+            "agentic_datacenter": "benchmark-v1.1", "kind": "self_reported", "made": "2026-12-01",
+        }]))  # fmt: skip
+    made = reports.pages(entries, tmp_path)
+    table = made["index.md"]
+    assert table.index("| Alpha Gate |") < table.index("| Zeta Gate |"), "by name, not by figure"
+    alpha, zeta = made["alpha-benchmark-v1.1.md"], made["zeta-benchmark-v1.1.md"]
+    shape = [line.split("|")[1] for line in alpha.splitlines() if line.startswith("| **")]
+    assert shape == [line.split("|")[1] for line in zeta.splitlines() if line.startswith("| **")]

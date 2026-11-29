@@ -103,9 +103,10 @@ def _problems(entry: Mapping[str, Any], name: str, repo: Path) -> list[str]:
         card = repo / str(result.get("card", ""))
         if not card.is_file():
             out.append(f"{name}: no card at {result.get('card')}")
-        report = result.get("report")
-        if report is not None and not (repo / str(report)).is_file():
-            out.append(f"{name}: no report at {report}")
+        if "report" in result:
+            out.append(f"{name}: a result's page is made by tools/reports.py; drop report")
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(result.get("made", ""))):
+            out.append(f"{name}: a result needs made, the date its card was made")
     for finding in entry.get("findings") or []:
         if finding.get("status") not in STATUSES:
             out.append(f"{name}: a finding's status must be one of {', '.join(STATUSES)}")
@@ -171,7 +172,7 @@ def _figure(row: Mapping[str, Any], key: str) -> str:
     return _pct(row.get(key))
 
 
-def _how_made(card: Mapping[str, Any], result: Mapping[str, Any]) -> str:
+def _how_made(card: Mapping[str, Any], result: Mapping[str, Any], entry_id: str) -> str:
     """Say how a card was made, so that a short run is never read as a season's result.
 
     The kind (verified, or reported by the system's own maintainers), the
@@ -187,10 +188,9 @@ def _how_made(card: Mapping[str, Any], result: Mapping[str, Any]) -> str:
     run = result.get("run")
     if isinstance(run, str) and run.startswith("https://"):
         said = f"[{said}]({run})"
-    report = result.get("report")
-    if isinstance(report, str) and report.startswith("docs/bench/"):
-        # The page is docs/bench/participants.md, so a report is linked from there.
-        said += f" · [report]({report.removeprefix('docs/bench/')})"
+    # Every result has a page, made by tools/reports.py from one template.
+    page = f"{entry_id}-{Path(str(result['card'])).parent.name}.md"
+    said += f" · [report](results/{page})"
     return said
 
 
@@ -236,7 +236,7 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
                 continue
             latest = results[-1]
             card = json.loads((repo / latest["card"]).read_text(encoding="utf-8"))
-            made = _how_made(card, latest)
+            made = _how_made(card, latest, str(entry["id"]))
             rows = [r for r in card["results"] if r["gate"] == entry["gate"]]
             beside = [r for r in card["results"] if r["gate"] in BUILT_IN]
             for row in rows + beside:
