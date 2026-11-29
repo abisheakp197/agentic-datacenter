@@ -54,3 +54,9 @@ As each system's maintainers stated it in their entry. An empty cell was not sta
 A finding is a weakness a run showed. It goes to the system's maintainers first, and is described here once they have fixed it or agreed to its publication. Until then it is counted and not described.
 
 Reported to maintainers and not yet published: 0.
+
+## What changed after a finding
+
+A finding that was fixed, with the same figure measured before the fix and after it, on the same scenarios. It is the system's maintainers' improvement; what the benchmark did was show where to look.
+
+None yet.

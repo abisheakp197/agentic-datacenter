@@ -61,6 +61,7 @@ Entries are newest first. Where an older entry names a benchmark version, a dead
 
 Added
 
+- A finding on the page of enrolled systems can carry the same figure measured before and after its fix, each linked to where it was measured, under "What changed after a finding". It is the system's maintainers' improvement; the benchmark showed where to look.
 - A site can require each exact step to be signed for (ADR 0049). A person signs that one agent may take one exact action, with these arguments, until a given moment, once; the control path judges each step by one rule and a gate is sent the authorizations, the signers' keys and which were used. The rule is `docs/reference/action-authorizations.md`, with 14 test vectors and a reference verifier, `examples/action-verifier/verify.py`. Signed bytes write numbers as RFC 8785 does, so a system in JavaScript makes the same ones. `AD-23` and `OP-21` test it, and go into `benchmark-v1.8`, frozen for Season 2; Season 1 stays on `benchmark-v1.7`.
 - A starter in JavaScript, `examples/command-gate-node/adapter.mjs`, for Node.js with no package to install. It answers and signs receipts as the Python starter does, and checks signed authorizations of exact steps itself when it verifies mandates.
 - `agentic-datacenter gate advise <gate>`: six single steps whose answer is known, put to a gate in a minute, with what it did and what to change, such as the reason code a card needs to count a refusal for what it was. Nothing it prints is a result.

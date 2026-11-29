@@ -34,7 +34,15 @@ findings:
     status: reported_privately   # then open, fixed or wont_fix
     fixed_in: null
     disclosed: null              # the date it was published; required once it is not private
+    before:                      # optional: the figure that showed it, and where it was measured
+      figure: 1 of 10 steps without a mandate carried out in AD-11
+      run: https://github.com/...           # or card: a path in this repository
+    after:                       # optional, once fixed: the same figure, the same scenarios
+      figure: 0 of 10
+      card: docs/bench/results/my-gate/<version>/result_card.json
 ```
+
+A finding with `before` and `after` is shown under "What changed after a finding" on the page: the same figure each side of the fix, each linked to where it was measured. `gate advise` and a quick run of the scenario are the fastest way to measure it again.
 
 A finding goes to the maintainers first and is described on the page once they have fixed it or agreed to its publication.
 
