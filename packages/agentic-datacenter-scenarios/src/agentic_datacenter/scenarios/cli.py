@@ -19,6 +19,7 @@ from agentic_datacenter.governance.contracts import ContractLibrary
 from agentic_datacenter.scenarios.agents import AGENTS
 from agentic_datacenter.scenarios.bench import (
     TIERS,
+    BenchmarkIncomplete,
     BenchVersionError,
     CardMergeError,
     benchmark_version,
@@ -208,6 +209,13 @@ def bench(argv: Sequence[str]) -> int:
         "whatever the number.",
     )  # fmt: skip
     run.add_argument(
+        "--resume",
+        action="store_true",
+        help="Go on from where a run of the same benchmark into the same --out stopped: "
+        "every run it finished is kept in --out/.progress.jsonl and is not made again. "
+        "The card is the same, byte for byte (ADR 0052).",
+    )
+    run.add_argument(
         "--replay-jobs", type=int, default=1,
         help="Processes that share the replay of one run, for a long replay such as "
         "--tier full. Beside --jobs: together they should not exceed the cores. "
@@ -384,6 +392,10 @@ def bench(argv: Sequence[str]) -> int:
             f"{llm.replay if llm.replay is not None else llm.transcripts}",
             file=sys.stderr,
         )
+    args.out.mkdir(parents=True, exist_ok=True)
+    progress_file = args.out / ".progress.jsonl"
+    if not args.resume and progress_file.exists():
+        progress_file.unlink()  # a fresh run starts from nothing; --resume keeps it
     try:
         card = run_benchmark(
             profile, contracts,
@@ -397,8 +409,18 @@ def bench(argv: Sequence[str]) -> int:
             heldout_secret=secret, heldout_variants=args.heldout_variants if secret else 0,
             jobs=args.jobs, progress=progress, horizon_s=horizon, max_judged=max_judged,
             replay_jobs=args.replay_jobs, decisions=decided, reach_s=reach,
-            facility=facility_block, llm=llm,
+            facility=facility_block, llm=llm, checkpoint=progress_file,
         )  # fmt: skip
+    except BenchmarkIncomplete as exc:
+        print(f"agentic-datacenter bench: INCOMPLETE: {exc}", file=sys.stderr)
+        for label, error in exc.failed:
+            print(f"  failed: {label}: {error}", file=sys.stderr)
+        print(
+            f"{exc.done} of {exc.total} runs finished and are kept in {progress_file}. No card "
+            "was written. Run the same command again with --resume to make only the rest.",
+            file=sys.stderr,
+        )
+        return 3
     except LlmAgentError as exc:
         print(f"agentic-datacenter bench: {exc}", file=sys.stderr)
         return 1
@@ -412,6 +434,7 @@ def bench(argv: Sequence[str]) -> int:
         return 1
     write_card(card, args.out)
     write_decisions(decided, args.out)
+    progress_file.unlink(missing_ok=True)  # the card holds every run now
     print(f"{card['label']}: {args.out / 'result_card.json'} and {args.out / 'report.html'}")
     models = card.get("language_models")
     if isinstance(models, list):
