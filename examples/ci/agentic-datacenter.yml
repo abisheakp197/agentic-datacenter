@@ -83,6 +83,13 @@ jobs:
       - name: Interface check
         working-directory: adc
         run: uv run agentic-datacenter gate check command_gate
+      - name: What to change, where systems most often go wrong
+        if: matrix.track == 'canary'
+        working-directory: adc
+        run: |
+          uv run agentic-datacenter gate advise command_gate | tee -a "$GITHUB_STEP_SUMMARY"
+          ADC_GATE_VERIFIES_MANDATES=1 uv run agentic-datacenter gate advise command_gate \
+            | tee -a "$GITHUB_STEP_SUMMARY"
       - name: One run, with its evidence bundle and receipts
         working-directory: adc
         run: |
