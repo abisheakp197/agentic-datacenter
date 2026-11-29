@@ -388,12 +388,13 @@ def test_the_parts_of_the_suite_are_the_whole_suite_and_a_failed_part_fails_the_
     }  # fmt: skip
     assert set(paths) == set(parts)
     files = sorted(p.name for p in (REPO / "tests/scenario").glob("test_*.py"))
-    first, second = paths["scenario-1"][0], paths["scenario-2"][0]
+    patterns = [paths[p][0] for p in parts if p.startswith("scenario-")]
     covered = [
         [f for f in files if fnmatch.fnmatch(f"tests/scenario/{f}", pattern)]
-        for pattern in (first, second)
+        for pattern in patterns
     ]
-    assert sorted(covered[0] + covered[1]) == files and not set(covered[0]) & set(covered[1])
+    every = [f for part in covered for f in part]
+    assert sorted(every) == files and len(every) == len(set(every)), "each file in one part"
     assert paths["bench"] == ["tests/bench"]
     assert paths["rest"] == ["packages", "tests", "--ignore=tests/scenario", "--ignore=tests/bench"]
     # A skipped job counts as a passed check, so the last job always runs and asks.
