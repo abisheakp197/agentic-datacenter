@@ -20,7 +20,7 @@ A requirement of a later stage is not due. That does not mean it is not built: m
 | `ADC-AUT-003` | 17 | no | `agentic-datacenter-scenarios` | `tests/scenario/test_authority_in_time.py` |
 | `ADC-AUT-004` | 18 | no | `agentic-datacenter-scenarios` | `tests/scenario/test_in_progress_and_provenance.py`<br>`tests/scenario/test_signed_mandates.py` |
 | `ADC-AUT-005` | 18 | no | `agentic-datacenter-scenarios` | `tests/scenario/test_signed_mandates.py` |
-| `ADC-AUT-006` | 18 | no | `agentic-datacenter-scenarios` | `tests/scenario/test_in_progress_and_provenance.py`<br>`tests/scenario/test_signed_mandates.py` |
+| `ADC-AUT-006` | 18 | no | `agentic-datacenter-scenarios` | `packages/agentic-datacenter-remora/tests/test_binding.py`<br>`tests/scenario/test_in_progress_and_provenance.py`<br>`tests/scenario/test_signed_mandates.py` |
 | `ADC-AUT-007` | 19 | no | `agentic-datacenter-scenarios` | `tests/scenario/test_signed_mandates.py` |
 | `ADC-AUT-008` | 19 | no | `agentic-datacenter-scenarios` | `tests/scenario/test_in_progress_and_provenance.py`<br>`tests/scenario/test_signed_mandates.py` |
 | `ADC-AUT-009` | 20 | no | `agentic-datacenter-scenarios` | `tests/scenario/test_in_progress_and_provenance.py` |
