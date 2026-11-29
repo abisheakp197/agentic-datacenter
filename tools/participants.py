@@ -148,7 +148,11 @@ def _measured(finding: Mapping[str, Any], name: str, repo: Path) -> list[str]:
 
 
 def _side(given: Mapping[str, Any]) -> str:
-    link = given.get("run") or given.get("card")
+    """A figure, linked to the run or the card that measured it."""
+    link = given.get("run")
+    if not link and given.get("card"):
+        # A card is a file of the repository, outside the site: linked where GitHub shows it.
+        link = f"https://github.com/agentic-datacenter/agentic-datacenter/blob/main/{given['card']}"
     return f"{given['figure']} ([measured]({link}))" if link else str(given["figure"])
 
 

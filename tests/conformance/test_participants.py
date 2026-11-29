@@ -193,7 +193,10 @@ def test_a_fix_is_shown_with_the_same_figure_before_and_after(tmp_path: Path) ->
     assert (
         "| Their Gate | Steps were carried out after the mandate was withdrawn. | 1 of 10" in page
     )
-    assert "0 of 10 ([measured](card.json))" in page
+    assert (
+        "0 of 10 ([measured](https://github.com/agentic-datacenter/agentic-datacenter/blob/main/card.json))"
+        in page
+    )
 
 
 @pytest.mark.req("ADC-INT-010")
