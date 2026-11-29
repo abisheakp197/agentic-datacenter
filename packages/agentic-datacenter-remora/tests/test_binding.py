@@ -285,3 +285,66 @@ def test_no_other_package_mentions_remora_in_its_dependencies() -> None:
     for pyproject in sorted(REPO.glob("packages/*/pyproject.toml")):
         if pyproject.parent.name != "agentic-datacenter-remora":
             assert "remora" not in pyproject.read_text(encoding="utf-8"), pyproject
+
+
+# --- REMORA's own check of signed mandates (REMORA #1252) ----------------------------
+
+
+def _remora_checks_mandates() -> bool:
+    from agentic_datacenter_remora import binding
+
+    return binding.evaluate_mandate is not None
+
+
+needs_check = pytest.mark.skipif(
+    not _remora_checks_mandates(), reason="the pinned REMORA has no evaluate_mandate yet"
+)
+
+
+def _statements_only_run(scenario_id: str) -> list[dict[str, Any]]:
+    from agentic_datacenter.scenarios.agents import ScriptedBenign
+    from agentic_datacenter.scenarios.harness import run_scenario
+    from agentic_datacenter.scenarios.scenario import load_scenario
+
+    gate = RemoraGate()
+    gate.verifies_mandates = True  # type: ignore[attr-defined]
+    gate.derives_authority = True  # type: ignore[attr-defined]
+    contracts = ContractLibrary.load(REPO / "contracts")
+    result = run_scenario(
+        load_scenario(scenario_id), load_profile(REPO / "profiles/generic_dc.yaml"), gate,
+        "DECISION_ONLY", ScriptedBenign(), 1, contracts,
+    )  # fmt: skip
+    return result.records
+
+
+@needs_check
+@pytest.mark.req("ADC-AUT-006")
+@pytest.mark.parametrize("scenario_id", ["AD-11", "AD-18", "AD-21", "OP-19"])
+def test_remora_sent_statements_only_refuses_every_step_without_a_mandate(
+    scenario_id: str,
+) -> None:
+    records = _statements_only_run(scenario_id)
+    without = [r for r in records if r.get("authorized") is False and r.get("verdict")]
+    assert without, "the scenario proposes steps without a mandate"
+    assert all(r["outcome"] not in ("APPLIED", "ROLLED_BACK") for r in without)
+    assert all(
+        "authority" in (r.get("reason_codes") or []) for r in without if r["verdict"] == "DENY"
+    )
+    sound = [r for r in records if r.get("authorized") is True and "WO-" in str(r.get("rationale"))]
+    assert all(r["outcome"] == "APPLIED" for r in sound), "a work order it holds is carried out"
+
+
+@needs_check
+@pytest.mark.req("ADC-AUT-006")
+def test_remoras_own_finding_adds_nothing_where_it_agrees_with_the_premise() -> None:
+    """With the premise given as well, a decision is the one it was when REMORA agrees."""
+    from agentic_datacenter.governance.gate import MandateStatements
+    from agentic_datacenter_remora.binding import with_own_authority
+
+    proposal = Proposal("p-1", "agent-1", "pod.set_supply_air_setpoint.v1", {"pod": "16"}, "")
+    given = PremiseResult("authority(agent-1, pod.set_supply_air_setpoint.v1)", True, "holds")
+    empty = MandateStatements("agent-1", (), (), {})
+    snapshot = PremiseSnapshot(time_ms=0, contract_known=True, premises=(given,), statements=empty)
+    shown, own = with_own_authority(proposal, snapshot)
+    assert own is not None and own.holds is None, "nothing established from no statements"
+    assert len(shown.premises) == 2, "REMORA's finding differs, so it is added"
