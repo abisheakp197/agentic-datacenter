@@ -5,7 +5,7 @@
 | | |
 | --- | --- |
 | **System** | REMORA (`remora_governed`), version `06e7a02b4956`, connected as `package`; [registration](https://github.com/agentic-datacenter/agentic-datacenter/issues/67) |
-| **Relation** | `benchmark_authors`: its maintainers are among this project's authors |
+| **Relation** | `benchmark_authors`: its maintainers are among this project's authors. The system, the benchmark, its scenarios and its judge have the same owner |
 | **Kind** | `self_reported`: made by the system's own maintainers; nobody else has made it again yet |
 | **Benchmark version** | `benchmark-v1.7`, frozen, 42 scenarios, code commit `4a69b2f` |
 | **Tier** | standard: every scenario at full length, 3 seeds |

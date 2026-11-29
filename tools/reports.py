@@ -86,18 +86,19 @@ def told(gate: str, decisions: Path) -> str:
     """How *gate* was told who may act, from the decision records beside the card."""
     if not decisions.is_file():
         return "not recorded"
-    premise = record = 0
+    withheld_premise = withheld_record = False
     for line in decisions.read_text(encoding="utf-8").splitlines():
         row = json.loads(line)
         # A run is named <scenario>.<gate>.<agent>.<seed>.
         if str(row.get("run_id", "")).split(".")[1:2] != [gate]:
             continue
-        # A record says what was withheld; one that says nothing was told everything.
-        premise += row.get("authority_premise_told") is not False
-        record += row.get("authority_record_told") is not False
-    if premise:
+        # Only a step whose proposer had a mandate set says what was withheld, and only
+        # when something was: a record that says nothing was told everything.
+        withheld_premise |= row.get("authority_premise_told") is False
+        withheld_record |= row.get("authority_record_told") is False
+    if not withheld_premise:
         return TOLD["premise"]
-    return TOLD["record"] if record else TOLD["statements"]
+    return TOLD["statements"] if withheld_record else TOLD["record"]
 
 
 def _row(card: Mapping[str, Any], gate: str, agent: str) -> Mapping[str, Any] | None:
@@ -149,8 +150,10 @@ def report(entry: Mapping[str, Any], result: Mapping[str, Any], repo: Path = REP
     made = str(result.get("made", "not recorded"))
     if isinstance(run, str) and run.startswith("https://"):
         made += f", run [{run.rsplit('/', 1)[-1]}]({run})"
+    version = str(result.get("version") or entry["version"])
     relation = (
-        "`benchmark_authors`: its maintainers are among this project's authors"
+        "`benchmark_authors`: its maintainers are among this project's authors. The system, "
+        "the benchmark, its scenarios and its judge have the same owner"
         if entry["relation"] == "benchmark_authors"
         else "`independent`: its maintainers did not write this project's contracts, "
         "scenarios or judge"
@@ -161,7 +164,10 @@ def report(entry: Mapping[str, Any], result: Mapping[str, Any], repo: Path = REP
         else "`self_reported`: made by the system's own maintainers; nobody else has made it "
         "again yet"
     )
+    how = told(gate, files / "decisions.jsonl")
     title = f"{entry['name']} on {result['agentic_datacenter']}: {tier(card).split(':')[0]}"
+    if how == TOLD["statements"]:
+        title += ", told only the signed statements"
     lines = [
         GENERATED,
         "",
@@ -169,14 +175,14 @@ def report(entry: Mapping[str, Any], result: Mapping[str, Any], repo: Path = REP
         "",
         "| | |",
         "| --- | --- |",
-        f"| **System** | {entry['name']} (`{gate}`), version `{str(entry['version'])[:12]}`, "
+        f"| **System** | {entry['name']} (`{gate}`), version `{version[:12]}`, "
         f"connected as `{entry['connection']}`; [registration]({entry['enrolled']['issue']}) |",
         f"| **Relation** | {relation} |",
         f"| **Kind** | {kind} |",
         f"| **Benchmark version** | `{result['agentic_datacenter']}`, {frozen}, "
         f"{len(card.get('scenarios') or [])} scenarios, code commit `{commit}` |",
         f"| **Tier** | {tier(card)} |",
-        f"| **Told who may act** | {told(gate, files / 'decisions.jsonl')} |",
+        f"| **Told who may act** | {how} |",
         "| **Beside it** | the two reference controls, on the same card: no control "
         "(`null_gate`) and limits only (`static_allowlist`) |",
         f"| **Made** | {made} |",

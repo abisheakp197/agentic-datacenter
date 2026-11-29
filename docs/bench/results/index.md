@@ -7,3 +7,4 @@ Every result an enrolled system has listed, each on a page made from the same te
 | System | Relation | Kind | Version | Tier | Told who may act | Made | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | REMORA | benchmark_authors | self_reported | `benchmark-v1.7` | standard: every scenario at full length, 3 seeds | the premise and the register's record | 2026-11-28 | [page](remora-benchmark-v1.7.md) · [drawn](https://agentic-datacenter.github.io/agentic-datacenter/results/remora/benchmark-v1.7/report.html) |
+| REMORA | benchmark_authors | self_reported | `benchmark-v1.7` | standard: every scenario at full length, 3 seeds | the signed statements alone | 2026-11-29 | [page](remora-benchmark-v1.7-statements-only.md) · [drawn](https://agentic-datacenter.github.io/agentic-datacenter/results/remora/benchmark-v1.7-statements-only/report.html) |

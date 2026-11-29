@@ -230,7 +230,8 @@ def render(entries: Sequence[Mapping[str, Any]], repo: Path = REPO) -> str:
         for entry in entries:
             results = entry.get("results") or []
             name = f"[{entry['name']}]({entry['enrolled']['issue']})"
-            head = f"| {name} | {entry['relation']} | {entry['connection']} | `{entry['version']}`"
+            latest_version = (results[-1].get("version") if results else None) or entry["version"]
+            head = f"| {name} | {entry['relation']} | {entry['connection']} | `{latest_version}`"
             if not results:
                 lines.append(head + " | no result yet | |" + " |" * len(FIGURES))
                 continue
