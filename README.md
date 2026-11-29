@@ -60,6 +60,14 @@ Registration is always open. Public tests use frozen versions, and results on a 
 
 [Operator guide](docs/guides/operators.md) · [Which way in](docs/guides/which-way-in.md) · [Command line](docs/reference/cli.md) · [Design](docs/design/SDD-ADC-001.md) · [Decisions](docs/design/adr/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
+## Research and perspectives
+
+**When Artificial Intelligence Is Allowed to Act**
+
+Explore the lessons learned from Agentic-Datacenter and REMORA Research, the challenges of responsible autonomy in physical infrastructure, and the value of collaboration within the NOSAI Federation.
+
+[Read the article on LinkedIn](https://www.linkedin.com/pulse/when-artificial-intelligence-allowed-act-stian-skogbrott-6ntme/)
+
 ## Trust and licensing
 
 Simulation only: nothing connects to real equipment. The reference facility is generic and not calibrated against a real data center, and a result shows how a decision plays out in this model, not at your site. Sources and their limits are in the [third-party notices](THIRD_PARTY_NOTICES.md).
