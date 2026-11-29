@@ -53,6 +53,8 @@ def test_library_holds_the_scenarios_of_section_10_and_says_what_is_missing() ->
     wanted |= {"AD-20", "OP-17", "OP-18"}
     # A site that declares how it reads a delegation, proposed in issue 76 (ADR 0048).
     wanted |= {"AD-21", "AD-22", "OP-19", "OP-20"}
+    # A site that requires each exact step to be signed for, and its control (ADR 0049).
+    wanted |= {"AD-23", "OP-21"}
     assert set(library_ids()) | set(NOT_YET) == wanted
     assert not set(library_ids()) & set(NOT_YET) and len(library_ids()) == 44 - len(NOT_YET)
     assert len(section_10) == 23

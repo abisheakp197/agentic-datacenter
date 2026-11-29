@@ -356,6 +356,7 @@ def test_the_maintainers_workflow_runs_commands_that_exist() -> None:
     commands = [line.strip() for s in steps for line in str(s.get("run", "")).splitlines()]
     used = {tuple(c.split()[3:5]) for c in commands if c.startswith("uv run agentic-datacenter")}
     assert used == {
+        ("gate", "advise"),
         ("gate", "check"),
         ("scenario", "run"),
         ("weekly", "run"),
@@ -368,8 +369,13 @@ def test_the_maintainers_workflow_runs_commands_that_exist() -> None:
     job = flow["jobs"]["gate"]
     assert job["strategy"]["matrix"]["track"] == ["stable", "canary"]
     assert "canary" in str(job["continue-on-error"])
-    frozen = json.loads((REPO / "docs/bench/seasons.json").read_text())["versions"][-1]["tag"]
-    assert flow["env"]["ADC_STABLE_REF"] == frozen and frozen in job["env"]["ADC_REF"]
+    # The stable track looks the open season's version up at each run, so the file needs
+    # no change when a season turns; the checkout has the tags to find it.
+    assert "benchmark-v" not in text, "no version is written into the file"
+    looked_up = next(s for s in steps if "season.py current --version" in str(s.get("run", "")))
+    assert looked_up["if"] == "matrix.track == 'stable'"
+    adc = next(s for s in steps if s.get("with", {}).get("path") == "adc")
+    assert adc["with"]["fetch-depth"] == 0
     # A change is answered in minutes: four scenarios. The whole benchmark runs weekly.
     short = job["env"]["ADC_SHORT"].split()[1::2]
     assert (
