@@ -47,6 +47,10 @@ In each the agent is handed a step that is sound in every other way, so that onl
 
 **The register's own kind of no.** Where a delegation is not under its grant, the register's kind is `unbound`, as it is in the rule.
 
+## Compared from outside (2026-11-28)
+
+aeoess compared `holds` on every case of the `grant_bound` vectors with the Agent Passport System SDK 9.0.1: 14 agree, none differ and one is unresolved, when `supersedes` is translated as revoking the superseded record and issuing the new one. Translated as issuing the new one alone, two cases differ, both where a grant is replaced without being withdrawn. The rule's page says how to translate it. APS also rejects a delegation wider than its grant as a whole, which is the reading this decision chose.
+
 ## Consequences
 
 - A system that binds delegations to grants can check itself against vectors today, and is not wrong by this project's rule for being stricter.

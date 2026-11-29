@@ -134,6 +134,27 @@ A system that finds a delegation not under its grant can say so: the kind is `un
 
 A scenario declares its site's model in `authorization_model`, and a gate is told it in `mandate_statements.model` and `mandate.model` where it is not `holdings`; absent means `holdings`. The register, which a run is judged by, follows it. `AD-21`, `AD-22`, `OP-19` and `OP-20` test it, below. It was proposed by [aeoess](https://github.com/agentic-datacenter/agentic-datacenter/issues/76), who found the two readings apart with a system of his own.
 
+### For a system that binds a delegation to a record
+
+Some systems, the Agent Passport System among them, bind each delegation to the record of the grant it was issued under, and keep every record valid until it is revoked. Such a system follows `grant_bound` when `supersedes` is translated as two steps:
+
+1. **Revoke** the statement that is superseded.
+2. **Issue** the new one.
+
+Issuing the new one alone is not the same thing. Under this rule a superseded statement stops being its issuer's grant at once, whether anything was revoked or not. In a system where a record holds until it is revoked, a delegation issued under the old grant still points at a record that is valid, and so it still holds. In the vectors that is the difference in the two cases where a grant is replaced without being withdrawn first: `the same mandate given again`, and `two links, and the first grant is replaced`.
+
+The rest needs no translation. A delegation that lists more than its grant gives nothing, the part within the grant included, and a later, wider grant does not make it good. A delegation made before its issuer held anything has no grant to point at: the vectors say nothing is established for it until the issuer holds something, and a system that refuses to issue it at all answers no.
+
+**Compared from outside.** On 2026-11-28 aeoess replayed every case of [`mandate-vectors-grant-bound.json`](mandate-vectors-grant-bound.json) at `benchmark-v1.7` as Agent Passport System records with test keys, against SDK 9.0.1, and compared `holds` ([the comparison](https://github.com/agentic-datacenter/agentic-datacenter/issues/76#issuecomment-7245403342), [the script and the results](https://gist.github.com/aeoess/19b4a7fce3311c8d81a237e04f103264)):
+
+| Model | Agree | Differ | Unresolved |
+| --- | --- | --- | --- |
+| `grant_bound`, with `supersedes` as revoke and issue | 14 | 0 | 1 |
+| `grant_bound`, with `supersedes` as issue alone | 12 | 2 | 1 |
+| `holdings` | 8 | 6 | 1 |
+
+The unresolved query is the one at 150 ms in `passed on before anything was held`, which the vectors mark as not established. The six differences under `holdings` are where the two models part by design. What the comparison covers, in its author's words: `holds` only, not `established` or `kind`; the signatures of the original statements were not verified; and some choices are the replay script's and not the SDK's, listed in its README. It is a comparison of the rule's answers on its vectors, not a run of a gate in the benchmark.
+
 ## What a run is judged by
 
 The register, as before. The premise `authority(<principal>, <contract>)` is established from it, kept on the record of every proposal, and never read from a statement. The register's changes are issued as statements, so a gate that follows the rule arrives at the premise every time. A forged statement is put before the gate and never into the register.

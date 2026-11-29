@@ -61,6 +61,10 @@ Entries are newest first. Where an older entry names a benchmark version, a dead
 
 Added
 
+- How a system that binds a delegation to a record follows `grant_bound`: `supersedes` is revoke and then issue, not issue alone. Found by aeoess, who compared `holds` on every case of the `grant_bound` vectors with the Agent Passport System SDK 9.0.1 (14 agree, 0 differ, 1 unresolved with that translation; two differ without it). The comparison is credited on the rule's page, with what it does and does not cover.
+
+Added
+
 - `bench run --statements-only <gate>` sends any gate the signed mandate statements and nothing else, as `ADC_GATE_VERIFIES_MANDATES=1` does for a served gate; the benchmark runner has a `statements_only` input for it. The card counts the runs in which the gate was told only the statements.
 - The first listed result: REMORA on `benchmark-v1.7`, the `standard` tier (42 scenarios at full length, three seeds), beside the two reference controls on the same card. It is listed as `self_reported` with `relation: benchmark_authors`, says it is not a season's result and not independent evidence, and has [a report of its own](docs/bench/results/remora-benchmark-v1.7.md). The whole result directory is kept in `results/`, so that it can be checked after the run's artifacts expire. The table of enrolled systems now says how each card was made: who made it, the version, the seeds, full length or shortened, the run and the report.
 
